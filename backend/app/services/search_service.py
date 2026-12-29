@@ -4,11 +4,16 @@ import re
 from sqlalchemy import and_, or_, select, text
 from sqlalchemy.orm import Session
 
+from app.config import DATABASE_URL
 from app.models import Document, DocumentPermission, User
 from app.services.text_utils import extract_snippet, turkish_normalize
 
+_IS_SQLITE = DATABASE_URL.startswith("sqlite")
+
 
 def index_document_fts(db: Session, doc: Document) -> None:
+    if not _IS_SQLITE:
+        return
     tags_list = json.loads(doc.tags_json or "[]")
     tags_str = " ".join(str(t) for t in tags_list)
     db.execute(text("DELETE FROM documents_fts WHERE doc_id = :doc_id"), {"doc_id": doc.id})
@@ -31,6 +36,8 @@ def index_document_fts(db: Session, doc: Document) -> None:
 
 
 def remove_document_fts(db: Session, doc_id: str) -> None:
+    if not _IS_SQLITE:
+        return
     db.execute(text("DELETE FROM documents_fts WHERE doc_id = :doc_id"), {"doc_id": doc_id})
 
 
@@ -89,7 +96,7 @@ def search_documents(
     mode = mode if mode in {"title", "content", "both"} else "both"
 
     ranked_ids: list[str] | None = None
-    if q_clean:
+    if q_clean and _IS_SQLITE:
         fts_expr = _build_fts_match_expr(q_clean, mode)
         if fts_expr:
             try:

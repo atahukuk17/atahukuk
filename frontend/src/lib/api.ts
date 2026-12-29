@@ -51,6 +51,30 @@ export interface DocumentDetail extends DocumentSummary {
   allowed_user_ids: string[];
 }
 
+const TOKEN_KEY = "ata_access_token";
+
+export function getAccessToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAccessToken(token: string | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (token) {
+      window.localStorage.setItem(TOKEN_KEY, token);
+    } else {
+      window.localStorage.removeItem(TOKEN_KEY);
+    }
+  } catch {
+    // yoksay
+  }
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -65,8 +89,10 @@ export async function apiFetch<T = any>(
   retryOn401 = true
 ): Promise<T> {
   const isFormData = options.body instanceof FormData;
+  const savedToken = getAccessToken();
   const headers: Record<string, string> = {
     ...(isFormData ? {} : { "Content-Type": "application/json" }),
+    ...(savedToken ? { Authorization: `Bearer ${savedToken}` } : {}),
     ...(options.headers as Record<string, string> | undefined),
   };
 
@@ -89,11 +115,18 @@ export async function apiFetch<T = any>(
   });
 
   if (res.status === 401 && retryOn401 && !path.startsWith("/api/auth/")) {
-    const refreshed = await fetch("/api/auth/refresh", {
+    const refreshUrl = publicApiBase ? `${publicApiBase}/api/auth/refresh` : "/api/auth/refresh";
+    const refreshed = await fetch(refreshUrl, {
       method: "POST",
       credentials: "include",
     });
     if (refreshed.ok) {
+      try {
+        const refData = await refreshed.json();
+        if (refData?.access_token) setAccessToken(refData.access_token);
+      } catch {
+        // yoksay
+      }
       return apiFetch<T>(path, options, false);
     }
   }
@@ -115,10 +148,15 @@ export async function apiFetch<T = any>(
 export async function downloadFile(url: string, fallbackName: string, method: "GET" | "POST" = "GET", body?: any) {
   const publicApiBase = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
   const resolvedUrl = publicApiBase && url.startsWith("/api/") ? `${publicApiBase}${url}` : url;
+  const savedToken = getAccessToken();
+  const dlHeaders: Record<string, string> = {
+    ...(body ? { "Content-Type": "application/json" } : {}),
+    ...(savedToken ? { Authorization: `Bearer ${savedToken}` } : {}),
+  };
   const res = await fetch(resolvedUrl, {
     method,
     credentials: "include",
-    headers: body ? { "Content-Type": "application/json" } : undefined,
+    headers: Object.keys(dlHeaders).length ? dlHeaders : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {

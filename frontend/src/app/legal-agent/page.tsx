@@ -18,7 +18,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { apiFetch, downloadFile } from "@/lib/api";
+import { apiFetch, downloadFile, getAccessToken } from "@/lib/api";
 
 interface AgentStatus {
   langgraph_ready: boolean;
@@ -119,9 +119,13 @@ export default function LegalAgentPage() {
         streamUrl = `http://${window.location.hostname || "127.0.0.1"}:8000/api/legal-agent/stream`;
       }
 
+      const token = getAccessToken();
       const resp = await fetch(streamUrl, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         credentials: "include",
         body: JSON.stringify(payload),
       });

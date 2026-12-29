@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Lock, Scale, ShieldCheck } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, setAccessToken } from "@/lib/api";
 import { useAuth } from "@/components/AuthProvider";
 
 export default function SetupPage() {
@@ -30,7 +30,7 @@ export default function SetupPage() {
     }
     setSubmitting(true);
     try {
-      await apiFetch(
+      const res = await apiFetch<any>(
         "/api/auth/setup",
         {
           method: "POST",
@@ -43,6 +43,7 @@ export default function SetupPage() {
         },
         false
       );
+      if (res?.access_token) setAccessToken(res.access_token);
       await refreshUser();
       router.replace("/");
     } catch (err: any) {

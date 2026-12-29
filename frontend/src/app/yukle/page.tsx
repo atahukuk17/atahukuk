@@ -24,6 +24,7 @@ export default function UploadPage() {
   const [isConfidential, setIsConfidential] = useState(false);
 
   const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<{ current: number; total: number; currentFile: string } | null>(null);
   const [uploaded, setUploaded] = useState<DocumentSummary[]>([]);
   const [errors, setErrors] = useState<{ filename: string; error: string }[]>([]);
   const [dragOver, setDragOver] = useState(false);
@@ -78,36 +79,50 @@ export default function UploadPage() {
 
     if (files.length === 0) return;
     setUploading(true);
-    try {
-      const fd = new FormData();
-      files.forEach((f) => fd.append("files", f));
-      fd.append("library_type", libraryType);
-      if (title.trim()) fd.append("title", title.trim());
-      if (lawBranch.trim()) fd.append("law_branch", lawBranch.trim());
-      if (docSubtype.trim()) fd.append("doc_subtype", docSubtype.trim());
-      if (courtName.trim()) fd.append("court_name", courtName.trim());
-      if (caseNumber.trim()) fd.append("case_number", caseNumber.trim());
-      if (libraryType === "source") {
-        fd.append("source_category", sourceCategory);
-        if (sourceAuthor.trim()) fd.append("source_author", sourceAuthor.trim());
-      }
-      if (tags.trim()) fd.append("tags", tags.trim());
-      fd.append("is_confidential", String(isConfidential));
+    const totalCount = files.length;
+    const allUploaded: DocumentSummary[] = [];
+    const allErrors: { filename: string; error: string }[] = [];
 
-      const res = await apiFetch<{ uploaded: DocumentSummary[]; errors: { filename: string; error: string }[] }>(
-        "/api/documents/upload",
-        { method: "POST", body: fd }
-      );
-      setUploaded(res.uploaded || []);
-      setErrors(res.errors || []);
-      if (res.uploaded?.length) {
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        setProgress({ current: i + 1, total: totalCount, currentFile: f.name });
+        const fd = new FormData();
+        fd.append("files", f);
+        fd.append("library_type", libraryType);
+        if (files.length === 1 && title.trim()) fd.append("title", title.trim());
+        if (lawBranch.trim()) fd.append("law_branch", lawBranch.trim());
+        if (docSubtype.trim()) fd.append("doc_subtype", docSubtype.trim());
+        if (courtName.trim()) fd.append("court_name", courtName.trim());
+        if (caseNumber.trim()) fd.append("case_number", caseNumber.trim());
+        if (libraryType === "source") {
+          fd.append("source_category", sourceCategory);
+          if (sourceAuthor.trim()) fd.append("source_author", sourceAuthor.trim());
+        }
+        if (tags.trim()) fd.append("tags", tags.trim());
+        fd.append("is_confidential", String(isConfidential));
+
+        try {
+          const res = await apiFetch<{ uploaded: DocumentSummary[]; errors: { filename: string; error: string }[] }>(
+            "/api/documents/upload",
+            { method: "POST", body: fd }
+          );
+          if (res.uploaded?.length) allUploaded.push(...res.uploaded);
+          if (res.errors?.length) allErrors.push(...res.errors);
+        } catch (err: any) {
+          allErrors.push({ filename: f.name, error: err.message || "Yükleme hatası" });
+        }
+        setUploaded([...allUploaded]);
+        setErrors([...allErrors]);
+      }
+
+      if (allUploaded.length > 0) {
         setFiles([]);
         setTitle("");
       }
-    } catch (err: any) {
-      setErrors([{ filename: "Genel", error: err.message || "Yükleme hatası" }]);
     } finally {
       setUploading(false);
+      setProgress(null);
     }
   }
 
@@ -388,12 +403,31 @@ export default function UploadPage() {
                 <ClipboardPaste className="w-4 h-4 text-[#c59b49]" />
               )}
               {uploading
-                ? "Şifreleniyor & İşleniyor..."
+                ? progress
+                  ? `İşleniyor (${progress.current}/${progress.total})...`
+                  : "Şifreleniyor & İşleniyor..."
                 : inputMode === "file"
                 ? `Şifreli Kasaya Yükle (${files.length})`
                 : "Yapıştırılan Metni Kaydet"}
             </button>
           </div>
+
+          {progress && (
+            <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 space-y-2">
+              <div className="flex items-center justify-between text-xs font-semibold text-blue-900">
+                <span className="truncate">
+                  İşleniyor ({progress.current} / {progress.total}): {progress.currentFile}
+                </span>
+                <span>{Math.round((progress.current / progress.total) * 100)}%</span>
+              </div>
+              <div className="w-full h-2 bg-blue-200/70 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#0b1628] transition-all duration-300"
+                  style={{ width: `${Math.round((progress.current / progress.total) * 100)}%` }}
+                />
+              </div>
+            </div>
+          )}
         </form>
 
         {/* Sonuçlar */}

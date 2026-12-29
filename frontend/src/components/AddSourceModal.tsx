@@ -25,6 +25,7 @@ export function AddSourceModal({ open, onClose, onAdded }: Props) {
   const [pastedText, setPastedText] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
+  const [progressText, setProgressText] = useState("");
   const [error, setError] = useState("");
 
   if (!open) return null;
@@ -50,24 +51,35 @@ export function AddSourceModal({ open, onClose, onAdded }: Props) {
       }
       setSubmitting(true);
       try {
-        const fd = new FormData();
-        files.forEach((f) => fd.append("files", f));
-        fd.append("library_type", "source");
-        fd.append("source_category", sourceCategory);
-        if (title.trim()) fd.append("title", title.trim());
-        if (sourceAuthor.trim()) fd.append("source_author", sourceAuthor.trim());
-        if (lawBranch.trim()) fd.append("law_branch", lawBranch.trim());
-        if (tags.trim()) fd.append("tags", tags.trim());
+        let firstId: string | undefined;
+        const errs: string[] = [];
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i];
+          setProgressText(`(${i + 1}/${files.length}) ${f.name} işleniyor...`);
+          const fd = new FormData();
+          fd.append("files", f);
+          fd.append("library_type", "source");
+          fd.append("source_category", sourceCategory);
+          if (files.length === 1 && title.trim()) fd.append("title", title.trim());
+          if (sourceAuthor.trim()) fd.append("source_author", sourceAuthor.trim());
+          if (lawBranch.trim()) fd.append("law_branch", lawBranch.trim());
+          if (tags.trim()) fd.append("tags", tags.trim());
 
-        const res = await apiFetch<{ uploaded: DocumentSummary[]; errors: { filename: string; error: string }[] }>(
-          "/api/documents/upload",
-          { method: "POST", body: fd }
-        );
-        if (res.errors?.length && !res.uploaded?.length) {
-          setError(res.errors.map((x) => `${x.filename}: ${x.error}`).join(" | "));
+          try {
+            const res = await apiFetch<{ uploaded: DocumentSummary[]; errors: { filename: string; error: string }[] }>(
+              "/api/documents/upload",
+              { method: "POST", body: fd }
+            );
+            if (!firstId && res.uploaded?.[0]?.id) firstId = res.uploaded[0].id;
+            if (res.errors?.length) errs.push(...res.errors.map((x) => `${x.filename}: ${x.error}`));
+          } catch (e: any) {
+            errs.push(`${f.name}: ${e.message || "Hata"}`);
+          }
+        }
+        if (errs.length && !firstId) {
+          setError(errs.join(" | "));
           return;
         }
-        const firstId = res.uploaded?.[0]?.id;
         resetForm();
         onAdded(firstId);
         onClose();
@@ -75,6 +87,7 @@ export function AddSourceModal({ open, onClose, onAdded }: Props) {
         setError(err.message || "Dosya yükleme başarısız.");
       } finally {
         setSubmitting(false);
+        setProgressText("");
       }
     } else {
       if (!title.trim()) {
@@ -332,7 +345,7 @@ export function AddSourceModal({ open, onClose, onAdded }: Props) {
               className="px-5 py-2 rounded-xl bg-[#0b1628] hover:bg-[#13233d] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
             >
               {submitting
-                ? "Şifreleniyor & İndeksleniyor..."
+                ? progressText || "Şifreleniyor & İndeksleniyor..."
                 : inputMode === "file"
                 ? `Kütüphaneye Yükle (${files.length})`
                 : "Yapıştırılan Metni Kaydet"}

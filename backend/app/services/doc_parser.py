@@ -1,3 +1,4 @@
+import gc
 import io
 import re
 from dataclasses import dataclass, field
@@ -44,11 +45,14 @@ class ParsedDocument:
 def _preprocess_for_ocr(img: Image.Image) -> Image.Image:
     gray = img.convert("L")
     gray = ImageOps.autocontrast(gray)
-    # Çok düşük çözünürlüklü taramalarda okunabilirliği artırmak için nazik büyütme
     w, h = gray.size
-    if max(w, h) < 1200:
-        scale = 2
-        gray = gray.resize((w * scale, h * scale), Image.Resampling.LANCZOS)
+    # Çok büyük taramaları bellek (512 MB Render) güvenliği için sınırla; çok küçükleri büyüt
+    max_dim = max(w, h)
+    if max_dim > 2200:
+        ratio = 2200.0 / max_dim
+        gray = gray.resize((int(w * ratio), int(h * ratio)), Image.Resampling.LANCZOS)
+    elif max_dim < 1000:
+        gray = gray.resize((w * 2, h * 2), Image.Resampling.LANCZOS)
     return gray
 
 
@@ -58,7 +62,10 @@ def _ocr_image(img: Image.Image) -> str:
             "Tesseract OCR bulunamadı. Lütfen Tesseract kurulu olduğundan emin olun veya .env içinde TESSERACT_CMD yolunu belirtin."
         )
     processed = _preprocess_for_ocr(img)
-    return pytesseract.image_to_string(processed, lang="tur+eng", config="--oem 3 --psm 6").strip()
+    try:
+        return pytesseract.image_to_string(processed, lang="tur+eng", config="--oem 3 --psm 6").strip()
+    finally:
+        processed.close()
 
 
 def _parse_tiff_or_image(raw_bytes: bytes) -> ParsedDocument:
@@ -66,8 +73,13 @@ def _parse_tiff_or_image(raw_bytes: bytes) -> ParsedDocument:
     with Image.open(io.BytesIO(raw_bytes)) as im:
         for idx, frame in enumerate(ImageSequence.Iterator(im), start=1):
             frame_copy = frame.copy()
-            text = _ocr_image(frame_copy)
+            try:
+                text = _ocr_image(frame_copy)
+            finally:
+                frame_copy.close()
             pages.append((idx, text))
+            if idx % 3 == 0:
+                gc.collect()
 
     combined_parts = []
     for page_no, page_text in pages:

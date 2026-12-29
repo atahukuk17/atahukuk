@@ -26,12 +26,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (loading || !user) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#f7f8fa]">
-        <div className="flex flex-col items-center gap-3">
+      <div className="min-h-screen flex items-center justify-center bg-[#f7f8fa] p-6">
+        <div className="flex flex-col items-center gap-3 text-center max-w-sm">
           <div className="w-10 h-10 rounded-xl bg-[#0b1628] text-[#c59b49] flex items-center justify-center animate-pulse">
             <Scale className="w-5 h-5" />
           </div>
-          <p className="text-sm text-slate-500">AtaHukuk güvenli oturum kontrol ediliyor...</p>
+          <p className="text-sm font-medium text-slate-700">AtaHukuk güvenli oturum kontrol ediliyor...</p>
+          <p className="text-xs text-slate-500">
+            Bulut sunucusu uyku modundaysa uyanması 20–40 saniye sürebilir.
+          </p>
+          <button
+            onClick={() => window.location.reload()}
+            className="mt-1 px-4 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+          >
+            Sayfayı Yenile
+          </button>
         </div>
       </div>
     );

@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
@@ -141,6 +142,8 @@ def _store_parsed_document(
     vault_name = f"{uuid.uuid4()}.enc"
     encrypted_blob, wrapped_dek = encrypt_vault_bytes(raw_bytes)
     (VAULT_DIR / vault_name).write_bytes(encrypted_blob)
+    # Bulutta (Render geçici diski) veri kaybını önlemek için <=25 MB şifreli dosyayı DB'de de yedekle
+    db_blob = encrypted_blob if len(encrypted_blob) <= 25 * 1024 * 1024 else None
 
     doc = Document(
         library_type=library_type if library_type in {"petition", "source"} else "petition",
@@ -151,6 +154,7 @@ def _store_parsed_document(
         file_size=len(raw_bytes),
         encrypted_path=vault_name,
         encrypted_dek=wrapped_dek,
+        encrypted_blob=db_blob,
         sha256_hash=file_hash,
         full_text=parsed.full_text,
         normalized_title=turkish_normalize(clean_title),
@@ -322,7 +326,8 @@ async def upload_documents(
             continue
 
         try:
-            parsed = parse_document_bytes(fname, raw_bytes)
+            # OCR / PDF / UDF ayrıştırmayı ayrı iş parçacığında çalıştır (sunucu kilitlenmesin)
+            parsed = await run_in_threadpool(parse_document_bytes, fname, raw_bytes)
             doc_title = title.strip() if (len(files) == 1 and title.strip()) else Path(fname).stem
             doc, is_duplicate = _store_parsed_document(
                 db=db,
@@ -618,10 +623,14 @@ def download_original(
         raise HTTPException(status_code=403, detail="Bu gizli belgeyi indirme yetkiniz yok.")
 
     vault_file = VAULT_DIR / doc.encrypted_path
-    if not vault_file.exists():
+    if vault_file.exists():
+        encrypted_bytes = vault_file.read_bytes()
+    elif doc.encrypted_blob:
+        encrypted_bytes = doc.encrypted_blob
+    else:
         raise HTTPException(status_code=404, detail="Şifreli dosya kasasında belge bulunamadı.")
 
-    raw_bytes = decrypt_vault_bytes(vault_file.read_bytes(), doc.encrypted_dek)
+    raw_bytes = decrypt_vault_bytes(encrypted_bytes, doc.encrypted_dek)
     log_audit(db, action="DOC_DOWNLOAD", user=current_user, target_type=doc.library_type, target_id=doc.id, request=request)
     return Response(
         content=raw_bytes,

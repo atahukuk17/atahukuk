@@ -30,6 +30,18 @@ def init_db():
 
     Base.metadata.create_all(bind=engine)
 
+    # Mevcut veritabanlarında encrypted_blob sütunu yoksa güvenle ekle
+    try:
+        with engine.begin() as conn:
+            if DATABASE_URL.startswith("sqlite"):
+                cols = [r[1] for r in conn.execute(text("PRAGMA table_info(documents)")).fetchall()]
+                if "encrypted_blob" not in cols:
+                    conn.execute(text("ALTER TABLE documents ADD COLUMN encrypted_blob BLOB"))
+            else:
+                conn.execute(text("ALTER TABLE documents ADD COLUMN IF NOT EXISTS encrypted_blob BYTEA"))
+    except Exception:
+        pass
+
     if DATABASE_URL.startswith("sqlite"):
         with engine.begin() as conn:
             conn.execute(

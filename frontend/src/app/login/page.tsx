@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { KeyRound, Lock, Scale, ShieldAlert } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, setAccessToken } from "@/lib/api";
 import { useAuth } from "@/components/AuthProvider";
 
 export default function LoginPage() {
@@ -32,6 +32,7 @@ export default function LoginPage() {
       if (res.requires_2fa) {
         setTempToken(res.temp_token);
       } else {
+        if (res.access_token) setAccessToken(res.access_token);
         await refreshUser();
         router.replace("/");
       }
@@ -48,7 +49,7 @@ export default function LoginPage() {
     setError("");
     setSubmitting(true);
     try {
-      await apiFetch(
+      const res = await apiFetch<any>(
         "/api/auth/verify-2fa",
         {
           method: "POST",
@@ -56,6 +57,7 @@ export default function LoginPage() {
         },
         false
       );
+      if (res?.access_token) setAccessToken(res.access_token);
       await refreshUser();
       router.replace("/");
     } catch (err: any) {

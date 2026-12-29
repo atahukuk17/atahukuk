@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -70,9 +70,10 @@ class Document(Base):
     file_ext: Mapped[str] = mapped_column(String(16), index=True, nullable=False)
     file_size: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
-    # AES-256-GCM şifreli dosya kasası referansları
+    # AES-256-GCM şifreli dosya kasası referansları (+ bulutta kalıcılık için DB blob yedeği)
     encrypted_path: Mapped[str] = mapped_column(String(300), nullable=False)
     encrypted_dek: Mapped[str] = mapped_column(Text, nullable=False)
+    encrypted_blob: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     sha256_hash: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
 
     # Ayrıştırılmış metin

@@ -2,7 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { apiFetch, User } from "@/lib/api";
+import { apiFetch, setAccessToken, User } from "@/lib/api";
 
 interface AuthContextValue {
   user: User | null;
@@ -73,6 +73,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // yoksay
     }
+    setAccessToken(null);
     setUser(null);
     router.replace("/login");
   }, [router]);

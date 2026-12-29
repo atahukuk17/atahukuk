@@ -10,7 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.audit import log_audit
 from app.config import MAX_UPLOAD_MB, VAULT_DIR
@@ -199,7 +199,11 @@ def _store_parsed_document(
 
 @router.get("/stats")
 def get_stats(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    base_stmt = select(Document)
+    base_stmt = select(Document).options(
+        defer(Document.encrypted_blob),
+        defer(Document.full_text),
+        defer(Document.normalized_content),
+    )
     if current_user.role != "admin":
         allowed_ids = select(DocumentPermission.document_id).where(DocumentPermission.user_id == current_user.id)
         base_stmt = base_stmt.where(

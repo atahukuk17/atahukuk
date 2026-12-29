@@ -73,7 +73,7 @@ class Document(Base):
     # AES-256-GCM şifreli dosya kasası referansları (+ bulutta kalıcılık için DB blob yedeği)
     encrypted_path: Mapped[str] = mapped_column(String(300), nullable=False)
     encrypted_dek: Mapped[str] = mapped_column(Text, nullable=False)
-    encrypted_blob: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    encrypted_blob: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     sha256_hash: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
 
     # Ayrıştırılmış metin

@@ -74,6 +74,7 @@ export function DocumentLibraryView({
   }>({ law_branches: [], doc_subtypes: [], file_exts: [] });
 
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(searchParams.get("doc") || null);
   const [detail, setDetail] = useState<DocumentDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -94,6 +95,7 @@ export function DocumentLibraryView({
 
   const fetchList = useCallback(async () => {
     setLoading(true);
+    setListError("");
     try {
       const params = new URLSearchParams();
       params.set("library_type", libraryType);
@@ -114,8 +116,8 @@ export function DocumentLibraryView({
       setItems(data.items);
       setTotal(data.total);
       setFacets(data.facets);
-    } catch {
-      // hata yönetimi
+    } catch (err: any) {
+      setListError(err?.message || "Belgeler yüklenirken sunucu yanıt vermedi.");
     } finally {
       setLoading(false);
     }
@@ -366,6 +368,17 @@ export function DocumentLibraryView({
           {loading ? (
             <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
               Belgeler taranıyor...
+            </div>
+          ) : listError ? (
+            <div className="bg-red-50 rounded-2xl border border-red-200 p-6 text-center space-y-3">
+              <div className="text-sm font-semibold text-red-800">Belgeler yüklenemedi</div>
+              <p className="text-xs text-red-700">{listError}</p>
+              <button
+                onClick={() => fetchList()}
+                className="px-4 py-1.5 rounded-lg bg-[#0b1628] text-white text-xs font-semibold cursor-pointer"
+              >
+                Tekrar Dene
+              </button>
             </div>
           ) : items.length === 0 ? (
             <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-2">

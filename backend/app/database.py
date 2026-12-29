@@ -1,0 +1,131 @@
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.orm import DeclarativeBase, sessionmaker
+
+from app.config import DATABASE_URL
+
+connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+
+engine = create_engine(DATABASE_URL, connect_args=connect_args, future=True)
+
+if DATABASE_URL.startswith("sqlite"):
+    @event.listens_for(engine, "connect")
+    def _set_sqlite_pragma(dbapi_connection, _connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA journal_mode=WAL;")
+        cursor.execute("PRAGMA foreign_keys=ON;")
+        cursor.execute("PRAGMA synchronous=NORMAL;")
+        cursor.close()
+
+
+SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def init_db():
+    import app.models  # noqa: F401
+    from app.models import LegalClause
+
+    Base.metadata.create_all(bind=engine)
+
+    if DATABASE_URL.startswith("sqlite"):
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    """
+                    CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts USING fts5(
+                        doc_id UNINDEXED,
+                        title,
+                        content,
+                        norm_title,
+                        norm_content,
+                        tags,
+                        tokenize='unicode61 remove_diacritics 2'
+                    );
+                    """
+                )
+            )
+
+    # Hazır Türk Hukuku usul bloklarını ilk açılışta bir kez ekle
+    with SessionLocal() as db:
+        if db.query(LegalClause).count() == 0:
+            defaults = [
+                LegalClause(
+                    title="Yetki İtirazı (HMK m. 6 & m. 19)",
+                    category="Usul İtirazları",
+                    law_branch="Genel",
+                    is_system=True,
+                    content=(
+                        "YETKİ İTİRAZIMIZ:\n"
+                        "6100 sayılı HMK'nın 6. maddesi uyarınca genel yetkili mahkeme davalının yerleşim yeri mahkemesidir. "
+                        "HMK m. 19 gereğince süresinde ileri sürdüğümüz yetki itirazımızın kabulü ile dosyanın yetkili "
+                        "[YETKİLİ MAHKEME ADI] Mahkemesine gönderilmesine karar verilmesini talep ederiz."
+                    ),
+                ),
+                LegalClause(
+                    title="Zamanaşımı Def'i (TBK m. 146 / İlgili Mevzuat)",
+                    category="Usul İtirazları",
+                    law_branch="Borçlar / Tazminat Hukuku",
+                    is_system=True,
+                    content=(
+                        "ZAMANAŞIMI DEF'İMİZ:\n"
+                        "Dava konusu talep, kanunda öngörülen zamanaşımı sürelerinin dolmasından sonra ileri sürülmüş olup "
+                        "esasa girilmeksizin öncelikle süresinde ileri sürdüğümüz zamanaşımı def'imiz doğrultusunda davanın "
+                        "reddine karar verilmesi gerekmektedir."
+                    ),
+                ),
+                LegalClause(
+                    title="İhtiyati Tedbir Talebi (HMK m. 389 vd.)",
+                    category="Geçici Hukuki Koruma",
+                    law_branch="Genel",
+                    is_system=True,
+                    content=(
+                        "İHTİYATİ TEDBİR TALEBİMİZ:\n"
+                        "Mevcut durumda meydana gelebilecek bir değişme nedeniyle müvekkilin hakkının elde edilmesinin önemli "
+                        "ölçüde zorlaşacağı yahut tamamen imkansız hale geleceği açık olduğundan, 6100 sayılı HMK'nın 389 ve "
+                        "devamı maddeleri uyarınca telafisi güç zararların önlenmesi bakımından teminatsız olarak (mahkeme aksi "
+                        "kanaatte ise uygun görülecek makul teminat mukabilinde) İHTİYATİ TEDBİR kararı verilmesini talep ederiz."
+                    ),
+                ),
+                LegalClause(
+                    title="Hukuka Aykırı Delil İtirazı (CMK m. 206/2-a & m. 217)",
+                    category="Ceza Savunma Blokları",
+                    law_branch="Ceza Hukuku",
+                    is_system=True,
+                    content=(
+                        "HUKUKA AYKIRI DELİLLERİN HÜKME ESAS ALINAMAYACAĞI:\n"
+                        "5271 sayılı CMK'nın 206/2-a ve 217/2. maddeleri ile Anayasa'nın 38/6. maddesi amir hükmü gereğince, "
+                        "kanuna aykırı olarak elde edilmiş bulgular delil olarak kabul edilemez ve hükme esas alınamaz. "
+                        "Usulüne uygun hakim kararı veya gecikmesinde sakınca bulunan hal şartları oluşmaksızın elde edilen "
+                        "söz konusu delilin dosyadan çıkarılması ve değerlendirme dışı bırakılması zorunludur."
+                    ),
+                ),
+                LegalClause(
+                    title="Tutukluluğa İtiraz / Adli Kontrol Talebi (CMK m. 100, 101, 109)",
+                    category="Ceza Savunma Blokları",
+                    law_branch="Ceza Hukuku",
+                    is_system=True,
+                    content=(
+                        "TUTUKLULUK TEDBİRİNİN ÖLÇÜSÜZLÜĞÜ VE TAHLİYE TALEBİ:\n"
+                        "Tutuklama son çare (ultima ratio) niteliğinde bir koruma tedbiridir. Müvekkilin sabit ikametgah sahibi "
+                        "olması, delillerin büyük ölçüde toplanmış bulunması ve kaçma yahut delil karartma şüphesini gösteren "
+                        "somut olguların yokluğu karşısında CMK m. 100 ve m. 109 hükümleri uyarınca müvekkilin öncelikle "
+                        "BİHAKKIN TAHLİYESİNE, mahkeme aksi kanaatte ise uygun görülecek adli kontrol tedbirleri uygulanmak "
+                        "suretiyle tahliyesine karar verilmesini talep ederiz."
+                    ),
+                ),
+                LegalClause(
+                    title="Yargılama Giderleri ve Vekalet Ücreti Talebi",
+                    category="Sonuç ve İstem Blokları",
+                    law_branch="Genel",
+                    is_system=True,
+                    content=(
+                        "Yargılama giderleri ile Avukatlık Asgari Ücret Tarifesi uyarınca belirlenecek vekalet ücretinin "
+                        "karşı tarafa yükletilmesine karar verilmesini vekaleten saygıyla arz ve talep ederiz."
+                    ),
+                ),
+            ]
+            db.add_all(defaults)
+            db.commit()

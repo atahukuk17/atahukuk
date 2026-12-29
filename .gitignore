@@ -22,6 +22,8 @@ node_modules/
 dist/
 build/
 .next/
+frontend/out/
+*.tsbuildinfo
 
 # AtaHukuk yerel sifreli kasa ve veritabani (bulutta dis depolama kullanilir)
 vault/

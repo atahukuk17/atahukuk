@@ -1,13 +1,35 @@
+from importlib.util import find_spec
+
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from app.config import DATABASE_URL
 
-connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 
-engine = create_engine(DATABASE_URL, connect_args=connect_args, future=True)
+def _normalize_db_url(url: str) -> str:
+    u = (url or "").strip()
+    if u.startswith("postgres://"):
+        u = "postgresql://" + u[len("postgres://"):]
+    if u.startswith("postgresql://"):
+        if find_spec("psycopg") is not None:
+            u = "postgresql+psycopg://" + u[len("postgresql://"):]
+        elif find_spec("psycopg2") is not None:
+            u = "postgresql+psycopg2://" + u[len("postgresql://"):]
+    return u
 
-if DATABASE_URL.startswith("sqlite"):
+
+_DB_URL = _normalize_db_url(DATABASE_URL)
+_IS_SQLITE = _DB_URL.startswith("sqlite")
+
+connect_args = {"check_same_thread": False} if _IS_SQLITE else {}
+engine_kwargs = {"connect_args": connect_args, "future": True}
+if not _IS_SQLITE:
+    engine_kwargs["pool_pre_ping"] = True
+    engine_kwargs["pool_recycle"] = 300
+
+engine = create_engine(_DB_URL, **engine_kwargs)
+
+if _IS_SQLITE:
     @event.listens_for(engine, "connect")
     def _set_sqlite_pragma(dbapi_connection, _connection_record):
         cursor = dbapi_connection.cursor()
@@ -33,7 +55,7 @@ def init_db():
     # Mevcut veritabanlarında encrypted_blob sütunu yoksa güvenle ekle
     try:
         with engine.begin() as conn:
-            if DATABASE_URL.startswith("sqlite"):
+            if _IS_SQLITE:
                 cols = [r[1] for r in conn.execute(text("PRAGMA table_info(documents)")).fetchall()]
                 if "encrypted_blob" not in cols:
                     conn.execute(text("ALTER TABLE documents ADD COLUMN encrypted_blob BLOB"))
@@ -42,7 +64,7 @@ def init_db():
     except Exception:
         pass
 
-    if DATABASE_URL.startswith("sqlite"):
+    if _IS_SQLITE:
         with engine.begin() as conn:
             conn.execute(
                 text(

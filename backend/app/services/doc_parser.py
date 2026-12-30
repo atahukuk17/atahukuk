@@ -1,6 +1,7 @@
 import gc
 import io
 import re
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -65,15 +66,20 @@ def _ocr_image(img: Image.Image) -> str:
 
 def _parse_tiff_or_image(raw_bytes: bytes) -> ParsedDocument:
     pages: list[tuple[int, str]] = []
+    started = time.monotonic()
+    max_pages = 5
+    max_seconds = 18.0
     with Image.open(io.BytesIO(raw_bytes)) as im:
         for idx, frame in enumerate(ImageSequence.Iterator(im), start=1):
+            if idx > max_pages or (time.monotonic() - started) > max_seconds:
+                break
             frame_copy = frame.copy()
             try:
                 text = _ocr_image(frame_copy)
             finally:
                 frame_copy.close()
             pages.append((idx, text))
-            if idx % 3 == 0:
+            if idx % 2 == 0:
                 gc.collect()
 
     combined_parts = []
@@ -92,36 +98,34 @@ def _parse_tiff_or_image(raw_bytes: bytes) -> ParsedDocument:
 
 
 def _parse_pdf(raw_bytes: bytes) -> ParsedDocument:
+    """
+    Yalnızca metin katmanını hızlıca çıkarır; PDF içi gömülü görsellerde OCR çalıştırmaz
+    (donma ve bellek taşmasını önlemek için). Tamamen görsel/taranmış PDF'leri tespit edip reddeder.
+    """
     reader = PdfReader(io.BytesIO(raw_bytes))
     pages: list[tuple[int, str]] = []
-    ocr_used = False
+    started = time.monotonic()
+    total_pages = len(reader.pages)
+    if total_pages > 250:
+        raise ValueError(f"PDF çok büyük ({total_pages} sayfa — en fazla 250 sayfa kabul edilir, atlandı).")
 
     for idx, page in enumerate(reader.pages, start=1):
+        if (time.monotonic() - started) > 18.0:
+            raise ValueError("PDF ayrıştırma süresi aşıldı (takılma önlendi — atlandı).")
         txt = (page.extract_text() or "").strip()
-        # Eğer sayfa taranmışsa (metin çok azsa) gömülü görsellerden OCR dene
-        if len(txt) < 30 and TESSERACT_CMD:
-            ocr_texts: list[str] = []
-            try:
-                for img_file in page.images:
-                    with Image.open(io.BytesIO(img_file.data)) as img:
-                        ocr_part = _ocr_image(img)
-                        if ocr_part:
-                            ocr_texts.append(ocr_part)
-            except Exception:
-                pass
-            if ocr_texts:
-                txt = "\n".join(ocr_texts).strip()
-                ocr_used = True
         pages.append((idx, txt))
 
     combined = "\n\n".join(
         f"--- Sayfa {pno} ---\n{ptxt}" if len(pages) > 1 else ptxt for pno, ptxt in pages if ptxt
     ).strip()
 
+    if len(combined) < 20:
+        raise ValueError("Görsel tabanlı / taranmış PDF (metin katmanı yok) — donmayı önlemek için atlandı.")
+
     return ParsedDocument(
         full_text=combined,
         page_count=max(1, len(pages)),
-        ocr_used=ocr_used,
+        ocr_used=False,
         pages=pages,
     )
 

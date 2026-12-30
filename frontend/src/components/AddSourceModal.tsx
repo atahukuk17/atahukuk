@@ -46,7 +46,7 @@ export function AddSourceModal({ open, onClose, onAdded }: Props) {
 
   function appendPickedFiles(incoming: FileList | null) {
     if (!incoming) return;
-    const { accepted, skippedCount, skippedJpegCount, folderCount } = filterSupportedFiles(incoming);
+    const { accepted, skippedCount, skippedJpegCount, skippedTooLargeCount, folderCount } = filterSupportedFiles(incoming);
     const { files: merged, duplicateInBatch } = mergeUniqueFiles(files, accepted);
     setFiles(merged);
     if (folderCount > 0 || skippedCount > 0 || duplicateInBatch > 0) {
@@ -54,8 +54,9 @@ export function AddSourceModal({ open, onClose, onAdded }: Props) {
         `${folderCount > 0 ? `${folderCount} klasörden ` : ""}${accepted.length - duplicateInBatch} belge eklendi`,
       ];
       if (skippedJpegCount > 0) parts.push(`${skippedJpegCount} görsel dosyası ayıklandı`);
+      if (skippedTooLargeCount > 0) parts.push(`${skippedTooLargeCount} adet 10 MB üstü dosya atlandı`);
       if (duplicateInBatch > 0) parts.push(`${duplicateInBatch} aynı adlı mükerrer elendi`);
-      const otherSkipped = Math.max(0, skippedCount - skippedJpegCount);
+      const otherSkipped = Math.max(0, skippedCount - skippedJpegCount - skippedTooLargeCount);
       if (otherSkipped > 0) parts.push(`${otherSkipped} desteklenmeyen dosya atlandı`);
       setScanNotice(parts.join(" · ") + ".");
     }
@@ -64,15 +65,16 @@ export function AddSourceModal({ open, onClose, onAdded }: Props) {
   async function handleModalDrop(e: React.DragEvent<HTMLDivElement>) {
     e.preventDefault();
     setDragOver(false);
-    const { accepted, skippedCount, skippedJpegCount, folderCount } = await extractFilesFromDataTransfer(e.dataTransfer);
+    const { accepted, skippedCount, skippedJpegCount, skippedTooLargeCount, folderCount } = await extractFilesFromDataTransfer(e.dataTransfer);
     const { files: merged, duplicateInBatch } = mergeUniqueFiles(files, accepted);
     setFiles(merged);
     const parts = [
       `${folderCount > 0 ? `${folderCount} klasörden ` : ""}${accepted.length - duplicateInBatch} belge eklendi`,
     ];
     if (skippedJpegCount > 0) parts.push(`${skippedJpegCount} görsel dosyası ayıklandı`);
+    if (skippedTooLargeCount > 0) parts.push(`${skippedTooLargeCount} adet 10 MB üstü dosya atlandı`);
     if (duplicateInBatch > 0) parts.push(`${duplicateInBatch} aynı adlı mükerrer elendi`);
-    const otherSkipped = Math.max(0, skippedCount - skippedJpegCount);
+    const otherSkipped = Math.max(0, skippedCount - skippedJpegCount - skippedTooLargeCount);
     if (otherSkipped > 0) parts.push(`${otherSkipped} desteklenmeyen dosya atlandı`);
     setScanNotice(parts.join(" · ") + ".");
   }

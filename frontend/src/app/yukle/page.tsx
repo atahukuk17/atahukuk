@@ -196,6 +196,7 @@ export default function UploadPage() {
     accepted: File[],
     skippedCount: number,
     skippedJpegCount: number,
+    skippedTooLargeCount: number,
     folderCount: number
   ) {
     const existingFiles = queue.map((q) => q.file);
@@ -220,9 +221,10 @@ export default function UploadPage() {
     const parts: string[] = [];
     if (folderCount > 0) parts.push(`${folderCount} klasörden`);
     parts.push(`${newlyAdded.length} belge incelendi`);
-    if (alreadyInDbCount > 0) parts.push(`${alreadyInDbCount} tanesi arşivde zaten mevcut (otomatik atlanacak)`);
+    if (alreadyInDbCount > 0) parts.push(`${alreadyInDbCount} tanesi arşivde zaten mevcut (atlandı)`);
     if (skippedJpegCount > 0) parts.push(`${skippedJpegCount} görsel dosyası (JPG/PNG/vb.) ayıklandı`);
-    const otherSkipped = Math.max(0, skippedCount - skippedJpegCount);
+    if (skippedTooLargeCount > 0) parts.push(`${skippedTooLargeCount} adet 10 MB üstü ağır dosya atlandı`);
+    const otherSkipped = Math.max(0, skippedCount - skippedJpegCount - skippedTooLargeCount);
     if (otherSkipped > 0) parts.push(`${otherSkipped} desteklenmeyen dosya atlandı`);
     if (duplicateInBatch > 0) parts.push(`${duplicateInBatch} aynı adlı mükerrer dosya elendi`);
     setScanNotice(parts.join(" · ") + ".");
@@ -230,15 +232,15 @@ export default function UploadPage() {
 
   async function addFiles(incoming: FileList | null) {
     if (!incoming) return;
-    const { accepted, skippedCount, skippedJpegCount, folderCount } = filterSupportedFiles(incoming);
-    await appendScannedFiles(accepted, skippedCount, skippedJpegCount, folderCount);
+    const { accepted, skippedCount, skippedJpegCount, skippedTooLargeCount, folderCount } = filterSupportedFiles(incoming);
+    await appendScannedFiles(accepted, skippedCount, skippedJpegCount, skippedTooLargeCount, folderCount);
   }
 
   async function handleDrop(e: React.DragEvent<HTMLDivElement>) {
     e.preventDefault();
     setDragOver(false);
-    const { accepted, skippedCount, skippedJpegCount, folderCount } = await extractFilesFromDataTransfer(e.dataTransfer);
-    await appendScannedFiles(accepted, skippedCount, skippedJpegCount, folderCount);
+    const { accepted, skippedCount, skippedJpegCount, skippedTooLargeCount, folderCount } = await extractFilesFromDataTransfer(e.dataTransfer);
+    await appendScannedFiles(accepted, skippedCount, skippedJpegCount, skippedTooLargeCount, folderCount);
   }
 
   function persistQueueSnapshot(items: QueueItem[], lib: "petition" | "source") {
@@ -264,12 +266,12 @@ export default function UploadPage() {
     doc?: DocumentSummary;
     error?: string;
   }> {
-    const maxAttempts = 3;
+    const maxAttempts = 2;
     let lastErr = "Yükleme başarısız.";
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 120_000);
+      const timeoutId = setTimeout(() => controller.abort(), 35_000);
       try {
         const fd = new FormData();
         fd.append("files", item.file);
@@ -297,19 +299,22 @@ export default function UploadPage() {
           return { status: doc.is_duplicate ? "duplicate" : "uploaded", doc };
         }
         if (res.errors && res.errors.length > 0) {
+          // Sunucu kasıtlı olarak atladıysa (taranmış/görsel PDF, büyük dosya vb.) tekrar deneme, anında sıradakine geç
           return { status: "error", error: res.errors[0].error };
         }
         return { status: "error", error: "Sunucudan boş yanıt döndü." };
       } catch (err: any) {
         clearTimeout(timeoutId);
-        lastErr =
-          err?.name === "AbortError"
-            ? "Zaman aşımı (120 sn) — bağlantı koptu."
-            : err?.message || "Ağ / sunucu bağlantı hatası.";
-        if (attempt < maxAttempts && !pauseRequestedRef.current) {
-          setCurrentFileLabel(`${item.file.name} (yeniden deneniyor ${attempt + 1}/${maxAttempts}...)`);
-          await new Promise((r) => setTimeout(r, 3000));
+        const isAbort = err?.name === "AbortError";
+        lastErr = isAbort
+          ? "Zaman aşımı (35 sn — ağır/sorunlu dosya otomatik atlandı)."
+          : err?.message || "Ağ / sunucu bağlantı hatası.";
+        // Zaman aşımında kuyruğu kilitlemeden hemen atla; sadece ağ/502 hatasında 1 kez tekrar dene
+        if (isAbort || attempt >= maxAttempts || pauseRequestedRef.current) {
+          break;
         }
+        setCurrentFileLabel(`${item.file.name} (yeniden deneniyor...)`);
+        await new Promise((r) => setTimeout(r, 2000));
       }
     }
     return { status: "error", error: lastErr };

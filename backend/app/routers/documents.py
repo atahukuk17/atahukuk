@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 import uuid
@@ -405,16 +406,20 @@ async def upload_documents(
             continue
 
         raw_bytes = await f.read()
-        if len(raw_bytes) > MAX_UPLOAD_MB * 1024 * 1024:
-            errors.append({"filename": fname, "error": f"Dosya boyutu {MAX_UPLOAD_MB} MB sınırını aşıyor."})
+        max_safe_mb = min(MAX_UPLOAD_MB, 10)
+        if len(raw_bytes) > max_safe_mb * 1024 * 1024:
+            errors.append({"filename": fname, "error": f"Dosya boyutu {max_safe_mb} MB sınırını aştığı için atlandı (donma önlendi)."})
             continue
         if len(raw_bytes) == 0:
             errors.append({"filename": fname, "error": "Boş dosya yüklenemez."})
             continue
 
         try:
-            # OCR / PDF / UDF ayrıştırmayı ayrı iş parçacığında çalıştır (sunucu kilitlenmesin)
-            parsed = await run_in_threadpool(parse_document_bytes, fname, raw_bytes)
+            # Ayrıştırmayı ayrı iş parçacığında ve 25 sn zaman aşımıyla çalıştır (takılan dosya sunucuyu kilitlemesin)
+            parsed = await asyncio.wait_for(
+                run_in_threadpool(parse_document_bytes, fname, raw_bytes),
+                timeout=25.0,
+            )
             doc_title = title.strip() if (len(files) == 1 and title.strip()) else Path(fname).stem
             doc, is_duplicate = _store_parsed_document(
                 db=db,
@@ -447,6 +452,8 @@ async def upload_documents(
             dto = _doc_summary_dto(doc, uploader_name=current_user.full_name)
             dto["is_duplicate"] = is_duplicate
             uploaded_results.append(dto)
+        except asyncio.TimeoutError:
+            errors.append({"filename": fname, "error": "Dosya işleme süresi aşıldı (takılma önlendi — atlandı)."})
         except Exception as exc:
             errors.append({"filename": fname, "error": str(exc)})
 

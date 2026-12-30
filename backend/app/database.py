@@ -92,20 +92,20 @@ def init_db():
                 )
             )
 
-    # İstenmeyen mevcut .jpg/.jpeg kayıtlarını otomatik temizle
+    # İstenmeyen mevcut görsel (.jpg/.jpeg/.png/.bmp/.webp/.gif) kayıtlarını otomatik temizle
     try:
         with engine.begin() as conn:
-            jpeg_ids = [
+            img_ids = [
                 r[0]
                 for r in conn.execute(
-                    text("SELECT id FROM documents WHERE LOWER(file_ext) IN ('.jpg', '.jpeg')")
+                    text("SELECT id FROM documents WHERE LOWER(file_ext) IN ('.jpg', '.jpeg', '.png', '.bmp', '.webp', '.gif')")
                 ).fetchall()
             ]
-            if jpeg_ids:
+            if img_ids:
                 if _IS_SQLITE:
-                    for jid in jpeg_ids:
-                        conn.execute(text("DELETE FROM documents_fts WHERE doc_id = :id"), {"id": jid})
-                conn.execute(text("DELETE FROM documents WHERE LOWER(file_ext) IN ('.jpg', '.jpeg')"))
+                    for iid in img_ids:
+                        conn.execute(text("DELETE FROM documents_fts WHERE doc_id = :id"), {"id": iid})
+                conn.execute(text("DELETE FROM documents WHERE LOWER(file_ext) IN ('.jpg', '.jpeg', '.png', '.bmp', '.webp', '.gif')"))
     except Exception:
         pass
 

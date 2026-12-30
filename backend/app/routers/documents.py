@@ -382,8 +382,8 @@ async def upload_documents(
     for f in files:
         fname = f.filename or "belge.txt"
         ext = Path(fname).suffix.lower()
-        if ext in {".jpg", ".jpeg"}:
-            errors.append({"filename": fname, "error": "JPEG görselleri politika gereği yüklenmez (atlandı)."})
+        if ext in {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".gif", ".heic", ".heif", ".svg", ".ico"}:
+            errors.append({"filename": fname, "error": "Görsel dosyaları politika gereği yüklenmez (atlandı)."})
             continue
         if ext not in SUPPORTED_EXTENSIONS:
             errors.append({"filename": fname, "error": f"Desteklenmeyen dosya türü: {ext}"})

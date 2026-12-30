@@ -221,7 +221,7 @@ export default function UploadPage() {
     if (folderCount > 0) parts.push(`${folderCount} klasörden`);
     parts.push(`${newlyAdded.length} belge incelendi`);
     if (alreadyInDbCount > 0) parts.push(`${alreadyInDbCount} tanesi arşivde zaten mevcut (otomatik atlanacak)`);
-    if (skippedJpegCount > 0) parts.push(`${skippedJpegCount} JPEG görseli ayıklandı`);
+    if (skippedJpegCount > 0) parts.push(`${skippedJpegCount} görsel dosyası (JPG/PNG/vb.) ayıklandı`);
     const otherSkipped = Math.max(0, skippedCount - skippedJpegCount);
     if (otherSkipped > 0) parts.push(`${otherSkipped} desteklenmeyen dosya atlandı`);
     if (duplicateInBatch > 0) parts.push(`${duplicateInBatch} aynı adlı mükerrer dosya elendi`);
@@ -435,7 +435,7 @@ export default function UploadPage() {
             Belge Yükleme, Çoklu Klasör & Türkçe OCR Merkezi
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            JPEG görselleri ve sistemde zaten kayıtlı aynı adlı mükerrer dosyalar otomatik elenir. Ekran kilidi koruması ile kesintisiz toplu yükleme yapılır.
+            Tüm görsel dosyaları (JPG, PNG, BMP, WEBP, GIF vb.) ve sistemde zaten kayıtlı aynı adlı mükerrer dosyalar otomatik elenir.
           </p>
         </div>
 
@@ -550,7 +550,7 @@ export default function UploadPage() {
                 ref={fileInputRef}
                 type="file"
                 multiple
-                accept=".udf,.tif,.tiff,.pdf,.docx,.rtf,.txt,.md,.png,.bmp,.webp"
+                accept=".udf,.tif,.tiff,.pdf,.docx,.rtf,.txt,.md"
                 onChange={(e) => {
                   addFiles(e.target.files);
                   e.target.value = "";
@@ -584,7 +584,7 @@ export default function UploadPage() {
                   Dosya veya birden fazla klasörü sürükleyip bırakın ya da aşağıdan seçin
                 </div>
                 <p className="text-xs text-slate-500 mt-1">
-                  `.udf`, `.tif/.tiff` (OCR), `.pdf`, `.docx`, `.txt`, `.rtf` kabul edilir · <strong>`.jpg/.jpeg` görselleri otomatik elenir</strong>
+                  `.udf`, `.pdf`, `.docx`, `.tif/.tiff`, `.txt`, `.rtf` kabul edilir · <strong>Tüm görsel dosyaları (`.jpg/.png/.bmp/.webp/.gif`) otomatik elenir</strong>
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2.5 mt-4">
                   <button

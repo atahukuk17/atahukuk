@@ -53,7 +53,7 @@ export function AddSourceModal({ open, onClose, onAdded }: Props) {
       const parts = [
         `${folderCount > 0 ? `${folderCount} klasörden ` : ""}${accepted.length - duplicateInBatch} belge eklendi`,
       ];
-      if (skippedJpegCount > 0) parts.push(`${skippedJpegCount} JPEG ayıklandı`);
+      if (skippedJpegCount > 0) parts.push(`${skippedJpegCount} görsel dosyası ayıklandı`);
       if (duplicateInBatch > 0) parts.push(`${duplicateInBatch} aynı adlı mükerrer elendi`);
       const otherSkipped = Math.max(0, skippedCount - skippedJpegCount);
       if (otherSkipped > 0) parts.push(`${otherSkipped} desteklenmeyen dosya atlandı`);
@@ -70,7 +70,7 @@ export function AddSourceModal({ open, onClose, onAdded }: Props) {
     const parts = [
       `${folderCount > 0 ? `${folderCount} klasörden ` : ""}${accepted.length - duplicateInBatch} belge eklendi`,
     ];
-    if (skippedJpegCount > 0) parts.push(`${skippedJpegCount} JPEG ayıklandı`);
+    if (skippedJpegCount > 0) parts.push(`${skippedJpegCount} görsel dosyası ayıklandı`);
     if (duplicateInBatch > 0) parts.push(`${duplicateInBatch} aynı adlı mükerrer elendi`);
     const otherSkipped = Math.max(0, skippedCount - skippedJpegCount);
     if (otherSkipped > 0) parts.push(`${otherSkipped} desteklenmeyen dosya atlandı`);
@@ -277,7 +277,7 @@ export function AddSourceModal({ open, onClose, onAdded }: Props) {
                 ref={fileInputRef}
                 type="file"
                 multiple
-                accept=".udf,.pdf,.docx,.tif,.tiff,.rtf,.txt,.md,.png,.bmp,.webp"
+                accept=".udf,.pdf,.docx,.tif,.tiff,.rtf,.txt,.md"
                 onChange={(e) => {
                   appendPickedFiles(e.target.files);
                   e.target.value = "";

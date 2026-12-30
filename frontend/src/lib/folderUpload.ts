@@ -7,9 +7,6 @@ export const SUPPORTED_UPLOAD_EXTS = new Set([
   ".rtf",
   ".txt",
   ".md",
-  ".png",
-  ".bmp",
-  ".webp",
 ]);
 
 export interface FolderScanResult {
@@ -19,9 +16,24 @@ export interface FolderScanResult {
   folderCount: number;
 }
 
+const BLOCKED_IMAGE_EXTS = new Set([
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".bmp",
+  ".webp",
+  ".gif",
+  ".heic",
+  ".heif",
+  ".svg",
+  ".ico",
+]);
+
 export function isJpegFile(file: File): boolean {
   const name = (file.name || "").trim().toLowerCase();
-  return name.endsWith(".jpg") || name.endsWith(".jpeg");
+  const dot = name.lastIndexOf(".");
+  if (dot < 0) return false;
+  return BLOCKED_IMAGE_EXTS.has(name.slice(dot));
 }
 
 export function isSupportedUploadFile(file: File): boolean {

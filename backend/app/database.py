@@ -92,6 +92,23 @@ def init_db():
                 )
             )
 
+    # İstenmeyen mevcut .jpg/.jpeg kayıtlarını otomatik temizle
+    try:
+        with engine.begin() as conn:
+            jpeg_ids = [
+                r[0]
+                for r in conn.execute(
+                    text("SELECT id FROM documents WHERE LOWER(file_ext) IN ('.jpg', '.jpeg')")
+                ).fetchall()
+            ]
+            if jpeg_ids:
+                if _IS_SQLITE:
+                    for jid in jpeg_ids:
+                        conn.execute(text("DELETE FROM documents_fts WHERE doc_id = :id"), {"id": jid})
+                conn.execute(text("DELETE FROM documents WHERE LOWER(file_ext) IN ('.jpg', '.jpeg')"))
+    except Exception:
+        pass
+
     # Hazır Türk Hukuku usul bloklarını ilk açılışta bir kez ekle
     with SessionLocal() as db:
         if db.query(LegalClause).count() == 0:

@@ -27,8 +27,6 @@ SUPPORTED_EXTENSIONS = {
     ".txt",
     ".md",
     ".png",
-    ".jpg",
-    ".jpeg",
     ".bmp",
     ".webp",
 }

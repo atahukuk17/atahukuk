@@ -74,6 +74,11 @@ class BulkDeleteRequest(BaseModel):
     doc_ids: list[str] = Field(min_length=1, max_length=200)
 
 
+class CheckExistingRequest(BaseModel):
+    filenames: list[str] = Field(default_factory=list, max_length=5000)
+    library_type: str = "petition"
+
+
 def _safe_filename(name: str, ext: str) -> str:
     clean = re.sub(r'[\\/:*?"<>|]+', "_", (name or "belge").strip())
     clean = re.sub(r"\s+", "_", clean)[:90] or "belge"
@@ -133,9 +138,16 @@ def _store_parsed_document(
     tags: list[str],
 ) -> tuple[Document, bool]:
     file_hash = sha256_hex(raw_bytes)
+    fname_lower = (original_filename or "").strip().lower()
     existing = db.execute(
-        select(Document).where(Document.sha256_hash == file_hash, Document.library_type == library_type)
-    ).scalar_one_or_none()
+        select(Document).where(
+            Document.library_type == library_type,
+            or_(
+                Document.sha256_hash == file_hash,
+                func.lower(Document.original_filename) == fname_lower,
+            ),
+        )
+    ).scalars().first()
     if existing:
         return existing, True
 
@@ -297,6 +309,54 @@ def list_and_search_documents(
     }
 
 
+@router.post("/check-existing")
+def check_existing_filenames(
+    payload: CheckExistingRequest,
+    _current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Seçilen dosya adlarından hangilerinin hedef kütüphanede zaten yüklü olduğunu hızla döner."""
+    lib = payload.library_type if payload.library_type in {"petition", "source"} else "petition"
+    rows = db.execute(
+        select(Document.original_filename).where(Document.library_type == lib)
+    ).scalars().all()
+    existing_lower = {(r or "").strip().lower() for r in rows if r}
+    matched = [fn for fn in payload.filenames if (fn or "").strip().lower() in existing_lower]
+    return {"existing_filenames": matched, "existing_count": len(matched)}
+
+
+@router.post("/cleanup-jpeg")
+def cleanup_jpeg_documents(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Yalnızca yönetici JPEG temizliği yapabilir.")
+    docs = list(
+        db.execute(
+            select(Document)
+            .options(defer(Document.encrypted_blob), defer(Document.full_text), defer(Document.normalized_content))
+            .where(func.lower(Document.file_ext).in_([".jpg", ".jpeg"]))
+        ).scalars().all()
+    )
+    removed = 0
+    for d in docs:
+        vp = VAULT_DIR / d.encrypted_path
+        remove_document_fts(db, d.id)
+        db.delete(d)
+        removed += 1
+        if vp.exists():
+            try:
+                vp.unlink()
+            except Exception:
+                pass
+    db.commit()
+    if removed:
+        log_audit(db, action="DOC_CLEANUP_JPEG", user=current_user, target_type="document", request=request, details={"removed": removed})
+    return {"removed": removed}
+
+
 @router.post("/upload")
 async def upload_documents(
     request: Request,
@@ -315,14 +375,33 @@ async def upload_documents(
     db: Session = Depends(get_db),
 ):
     tag_list = [t.strip() for t in tags.split(",") if t.strip()]
+    lib_norm = library_type if library_type in {"petition", "source"} else "petition"
     uploaded_results = []
     errors = []
 
     for f in files:
         fname = f.filename or "belge.txt"
         ext = Path(fname).suffix.lower()
+        if ext in {".jpg", ".jpeg"}:
+            errors.append({"filename": fname, "error": "JPEG görselleri politika gereği yüklenmez (atlandı)."})
+            continue
         if ext not in SUPPORTED_EXTENSIONS:
             errors.append({"filename": fname, "error": f"Desteklenmeyen dosya türü: {ext}"})
+            continue
+
+        # Birebir aynı dosya adı zaten yüklüyse OCR/parse yapmadan anında atla (mükerrer önleme)
+        existing_by_name = db.execute(
+            select(Document)
+            .options(defer(Document.encrypted_blob), defer(Document.full_text), defer(Document.normalized_content))
+            .where(
+                Document.library_type == lib_norm,
+                func.lower(Document.original_filename) == fname.strip().lower(),
+            )
+        ).scalars().first()
+        if existing_by_name:
+            dto = _doc_summary_dto(existing_by_name, uploader_name=current_user.full_name)
+            dto["is_duplicate"] = True
+            uploaded_results.append(dto)
             continue
 
         raw_bytes = await f.read()

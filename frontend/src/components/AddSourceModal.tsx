@@ -46,25 +46,35 @@ export function AddSourceModal({ open, onClose, onAdded }: Props) {
 
   function appendPickedFiles(incoming: FileList | null) {
     if (!incoming) return;
-    const { accepted, skippedCount, folderCount } = filterSupportedFiles(incoming);
-    if (accepted.length > 0) setFiles((prev) => mergeUniqueFiles(prev, accepted));
-    if (folderCount > 0 || skippedCount > 0) {
-      setScanNotice(
-        `${folderCount > 0 ? `${folderCount} klasörden ` : ""}${accepted.length} belge eklendi` +
-          (skippedCount > 0 ? ` (${skippedCount} desteklenmeyen dosya atlandı).` : ".")
-      );
+    const { accepted, skippedCount, skippedJpegCount, folderCount } = filterSupportedFiles(incoming);
+    const { files: merged, duplicateInBatch } = mergeUniqueFiles(files, accepted);
+    setFiles(merged);
+    if (folderCount > 0 || skippedCount > 0 || duplicateInBatch > 0) {
+      const parts = [
+        `${folderCount > 0 ? `${folderCount} klasörden ` : ""}${accepted.length - duplicateInBatch} belge eklendi`,
+      ];
+      if (skippedJpegCount > 0) parts.push(`${skippedJpegCount} JPEG ayıklandı`);
+      if (duplicateInBatch > 0) parts.push(`${duplicateInBatch} aynı adlı mükerrer elendi`);
+      const otherSkipped = Math.max(0, skippedCount - skippedJpegCount);
+      if (otherSkipped > 0) parts.push(`${otherSkipped} desteklenmeyen dosya atlandı`);
+      setScanNotice(parts.join(" · ") + ".");
     }
   }
 
   async function handleModalDrop(e: React.DragEvent<HTMLDivElement>) {
     e.preventDefault();
     setDragOver(false);
-    const { accepted, skippedCount, folderCount } = await extractFilesFromDataTransfer(e.dataTransfer);
-    if (accepted.length > 0) setFiles((prev) => mergeUniqueFiles(prev, accepted));
-    setScanNotice(
-      `${folderCount > 0 ? `${folderCount} klasörden ` : ""}${accepted.length} belge eklendi` +
-        (skippedCount > 0 ? ` (${skippedCount} desteklenmeyen dosya atlandı).` : ".")
-    );
+    const { accepted, skippedCount, skippedJpegCount, folderCount } = await extractFilesFromDataTransfer(e.dataTransfer);
+    const { files: merged, duplicateInBatch } = mergeUniqueFiles(files, accepted);
+    setFiles(merged);
+    const parts = [
+      `${folderCount > 0 ? `${folderCount} klasörden ` : ""}${accepted.length - duplicateInBatch} belge eklendi`,
+    ];
+    if (skippedJpegCount > 0) parts.push(`${skippedJpegCount} JPEG ayıklandı`);
+    if (duplicateInBatch > 0) parts.push(`${duplicateInBatch} aynı adlı mükerrer elendi`);
+    const otherSkipped = Math.max(0, skippedCount - skippedJpegCount);
+    if (otherSkipped > 0) parts.push(`${otherSkipped} desteklenmeyen dosya atlandı`);
+    setScanNotice(parts.join(" · ") + ".");
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -267,7 +277,7 @@ export function AddSourceModal({ open, onClose, onAdded }: Props) {
                 ref={fileInputRef}
                 type="file"
                 multiple
-                accept=".udf,.pdf,.docx,.tif,.tiff,.rtf,.txt,.md,.png,.jpg,.jpeg"
+                accept=".udf,.pdf,.docx,.tif,.tiff,.rtf,.txt,.md,.png,.bmp,.webp"
                 onChange={(e) => {
                   appendPickedFiles(e.target.files);
                   e.target.value = "";

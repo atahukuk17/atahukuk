@@ -36,6 +36,9 @@ interface InviteRow {
   full_name: string;
   role: string;
   role_label: string;
+  invite_code?: string;
+  max_uses?: number;
+  used_count?: number;
   expires_at: string;
   accepted_at: string | null;
 }
@@ -62,6 +65,8 @@ export default function YonetimPage() {
   const [invEmail, setInvEmail] = useState("");
   const [invName, setInvName] = useState("");
   const [invRole, setInvRole] = useState<"admin" | "lawyer" | "intern">("lawyer");
+  const [invMaxUses, setInvMaxUses] = useState<number>(5);
+  const [generatedCode, setGeneratedCode] = useState("");
   const [generatedLink, setGeneratedLink] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
@@ -101,17 +106,25 @@ export default function YonetimPage() {
     e.preventDefault();
     setErr("");
     setMsg("");
+    setGeneratedCode("");
     setGeneratedLink("");
     try {
-      const res = await apiFetch<{ invitation: { invite_path: string } }>("/api/admin/invitations", {
+      const res = await apiFetch<{ invitation: { invite_path: string; invite_code: string } }>("/api/admin/invitations", {
         method: "POST",
-        body: JSON.stringify({ email: invEmail, full_name: invName, role: invRole }),
+        body: JSON.stringify({
+          email: invEmail.trim(),
+          full_name: invName.trim(),
+          role: invRole,
+          max_uses: invMaxUses,
+          expires_hours: 168,
+        }),
       });
       const fullUrl = `${window.location.origin}${res.invitation.invite_path}`;
+      setGeneratedCode(res.invitation.invite_code);
       setGeneratedLink(fullUrl);
       setInvEmail("");
       setInvName("");
-      setMsg("Tek kullanımlık güvenli davetiye bağlantısı oluşturuldu.");
+      setMsg("Güvenli ofis davet kodu oluşturuldu. Ekip üyeleri bu kodla giriş ekranından kullanıcı adı oluşturabilir.");
       loadAll();
     } catch (e: any) {
       setErr(e.message);
@@ -205,24 +218,27 @@ export default function YonetimPage() {
         {tab === "team" && (
           <div className="space-y-5">
             <form onSubmit={handleCreateInvite} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-              <div className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <UserPlus className="w-4 h-4 text-[#c59b49]" /> Yeni Ekip Üyesi Davet Et
+              <div>
+                <div className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <UserPlus className="w-4 h-4 text-[#c59b49]" /> Davet Kodu & Ekip Üyesi Ekleme
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  E-posta veya ad girmeden genel ofis davet kodu üretebilir ya da belirli bir personel için kod oluşturabilirsiniz.
+                </p>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
                 <input
                   type="text"
-                  required
                   value={invName}
                   onChange={(e) => setInvName(e.target.value)}
-                  placeholder="Ad Soyad (ör. Av. Zeynep Kaya)"
+                  placeholder="Ad Soyad (Opsiyonel)"
                   className="px-3 py-2 rounded-lg border border-slate-300 text-sm"
                 />
                 <input
                   type="email"
-                  required
                   value={invEmail}
                   onChange={(e) => setInvEmail(e.target.value)}
-                  placeholder="eposta@atahukuk.com"
+                  placeholder="E-posta (Opsiyonel)"
                   className="px-3 py-2 rounded-lg border border-slate-300 text-sm"
                 />
                 <select
@@ -234,27 +250,54 @@ export default function YonetimPage() {
                   <option value="intern">Stajyer</option>
                   <option value="admin">Yönetici (Ortak)</option>
                 </select>
+                <select
+                  value={invMaxUses}
+                  onChange={(e) => setInvMaxUses(Number(e.target.value))}
+                  className="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                >
+                  <option value={1}>1 Kişilik Kod</option>
+                  <option value={5}>5 Kişilik Ofis Kodu</option>
+                  <option value={10}>10 Kişilik Ofis Kodu</option>
+                </select>
                 <button
                   type="submit"
                   className="px-4 py-2 rounded-lg bg-[#0b1628] hover:bg-[#13233d] text-white text-xs font-semibold cursor-pointer"
                 >
-                  Davet Bağlantısı Üret
+                  Davet Kodu Üret
                 </button>
               </div>
 
-              {generatedLink && (
-                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="min-w-0">
-                    <div className="font-semibold text-amber-900">Tek kullanımlık davet bağlantısı (48 saat geçerli):</div>
-                    <code className="text-slate-800 break-all">{generatedLink}</code>
+              {generatedCode && (
+                <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 space-y-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-amber-900">
+                        Paylaşılabilir Davet Kodu (7 gün geçerli — Giriş ekranındaki &quot;Davet Koduyla Kayıt Ol&quot; sekmesine yazılır):
+                      </div>
+                      <div className="mt-1 text-lg font-mono font-extrabold tracking-widest text-[#0b1628]">
+                        {generatedCode}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigator.clipboard.writeText(generatedCode)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0b1628] text-white font-semibold cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5 text-[#c59b49]" /> Kodu Kopyala
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => navigator.clipboard.writeText(generatedLink)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0b1628] text-white font-semibold cursor-pointer"
-                  >
-                    <Copy className="w-3.5 h-3.5" /> Kopyala
-                  </button>
+                  {generatedLink && (
+                    <div className="pt-2 border-t border-amber-200/80 flex flex-wrap items-center justify-between gap-2">
+                      <code className="text-[11px] text-slate-700 break-all">{generatedLink}</code>
+                      <button
+                        type="button"
+                        onClick={() => navigator.clipboard.writeText(generatedLink)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-amber-400 bg-white text-slate-800 font-semibold cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" /> Linki Kopyala
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </form>
@@ -349,15 +392,30 @@ export default function YonetimPage() {
                 </div>
                 <div className="divide-y divide-slate-100 text-xs">
                   {invites.map((inv) => (
-                    <div key={inv.id} className="px-5 py-3 flex items-center justify-between gap-3">
-                      <div>
-                        <span className="font-semibold text-slate-900">{inv.full_name || inv.email}</span>{" "}
-                        <span className="text-slate-500">({inv.email})</span> ·{" "}
-                        <span className="font-medium text-[#0b1628]">{inv.role_label}</span>
+                    <div key={inv.id} className="px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {inv.invite_code && (
+                          <button
+                            type="button"
+                            onClick={() => navigator.clipboard.writeText(inv.invite_code || "")}
+                            title="Kodu kopyala"
+                            className="font-mono font-bold px-2 py-0.5 rounded bg-amber-100 text-[#0b1628] hover:bg-amber-200 cursor-pointer"
+                          >
+                            {inv.invite_code}
+                          </button>
+                        )}
+                        <span className="font-semibold text-slate-900">
+                          {inv.full_name || inv.email || "Genel Ofis Davet Kodu"}
+                        </span>
+                        {inv.email && <span className="text-slate-500">({inv.email})</span>} ·{" "}
+                        <span className="font-medium text-[#0b1628]">{inv.role_label}</span> ·{" "}
+                        <span className="text-slate-600">
+                          Kullanım: {inv.used_count ?? (inv.accepted_at ? 1 : 0)}/{inv.max_uses ?? 1}
+                        </span>
                       </div>
                       <div className="flex items-center gap-3">
                         <span className="text-slate-500">
-                          {inv.accepted_at ? `Kabul edildi (${formatDateTR(inv.accepted_at)})` : `Son: ${formatDateTR(inv.expires_at)}`}
+                          {inv.accepted_at ? `Tamamlandı (${formatDateTR(inv.accepted_at)})` : `Son: ${formatDateTR(inv.expires_at)}`}
                         </span>
                         {!inv.accepted_at && (
                           <button onClick={() => deleteInvite(inv.id)} className="text-red-600 cursor-pointer">

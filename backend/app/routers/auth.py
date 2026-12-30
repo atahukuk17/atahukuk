@@ -1,12 +1,12 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.audit import get_client_ip, log_audit
-from app.config import COOKIE_SECURE
+from app.config import ACCESS_TOKEN_EXPIRE_MINUTES, COOKIE_SECURE, REFRESH_TOKEN_EXPIRE_DAYS
 from app.deps import get_current_user, get_db
 from app.models import Invitation, User, UserSession
 from app.security import (
@@ -21,6 +21,7 @@ from app.security import (
     generate_refresh_token,
     generate_totp_secret,
     hash_password,
+    normalize_invite_code,
     sha256_hex,
     verify_password,
     verify_totp_code,
@@ -57,7 +58,20 @@ class Disable2FARequest(BaseModel):
 class AcceptInviteRequest(BaseModel):
     username: str = Field(min_length=3, max_length=64)
     full_name: str = Field(min_length=2, max_length=128)
+    email: str = Field(default="", max_length=180)
     password: str = Field(min_length=8, max_length=128)
+
+
+class RegisterWithCodeRequest(BaseModel):
+    invite_code: str = Field(min_length=4, max_length=128)
+    username: str = Field(min_length=3, max_length=64)
+    full_name: str = Field(min_length=2, max_length=128)
+    email: str = Field(default="", max_length=180)
+    password: str = Field(min_length=8, max_length=128)
+
+
+class RefreshBody(BaseModel):
+    refresh_token: str | None = None
 
 
 def _user_dto(user: User) -> dict:
@@ -96,7 +110,7 @@ def _issue_session_and_cookies(db: Session, user: User, request: Request, respon
         httponly=True,
         samesite=cookie_samesite,
         secure=COOKIE_SECURE,
-        max_age=60 * 30,
+        max_age=60 * ACCESS_TOKEN_EXPIRE_MINUTES,
         path="/",
     )
     response.set_cookie(
@@ -105,10 +119,10 @@ def _issue_session_and_cookies(db: Session, user: User, request: Request, respon
         httponly=True,
         samesite=cookie_samesite,
         secure=COOKIE_SECURE,
-        max_age=60 * 60 * 24 * 7,
+        max_age=60 * 60 * 24 * REFRESH_TOKEN_EXPIRE_DAYS,
         path="/",
     )
-    return {"access_token": access_token, "user": _user_dto(user)}
+    return {"access_token": access_token, "refresh_token": raw_refresh, "user": _user_dto(user)}
 
 
 @router.get("/setup-status")
@@ -206,8 +220,13 @@ def verify_2fa(payload: Verify2FARequest, request: Request, response: Response, 
 
 
 @router.post("/refresh")
-def refresh_token(request: Request, response: Response, db: Session = Depends(get_db)):
-    raw_refresh = request.cookies.get("ata_refresh")
+def refresh_token(
+    request: Request,
+    response: Response,
+    payload: RefreshBody | None = Body(default=None),
+    db: Session = Depends(get_db),
+):
+    raw_refresh = request.cookies.get("ata_refresh") or (payload.refresh_token if payload else None)
     if not raw_refresh:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Yenileme oturumu bulunamadı.")
 
@@ -216,13 +235,18 @@ def refresh_token(request: Request, response: Response, db: Session = Depends(ge
     if not sess or sess.revoked_at is not None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Oturum geçersiz.")
 
+    now = datetime.now(timezone.utc)
     expires = sess.expires_at if sess.expires_at.tzinfo else sess.expires_at.replace(tzinfo=timezone.utc)
-    if expires < datetime.now(timezone.utc):
+    if expires < now:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Oturum süresi dolmuş.")
 
     user = db.get(User, sess.user_id)
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Hesap pasif.")
+
+    # Sürekli aktif kullanımda oturum ömrünü otomatik uzat (sliding 30 gün)
+    sess.expires_at = now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    db.commit()
 
     access_token = create_access_token(user.id, user.role, sess.id)
     cookie_samesite = "none" if COOKIE_SECURE else "lax"
@@ -232,15 +256,29 @@ def refresh_token(request: Request, response: Response, db: Session = Depends(ge
         httponly=True,
         samesite=cookie_samesite,
         secure=COOKIE_SECURE,
-        max_age=60 * 30,
+        max_age=60 * ACCESS_TOKEN_EXPIRE_MINUTES,
         path="/",
     )
-    return {"access_token": access_token, "user": _user_dto(user)}
+    response.set_cookie(
+        key="ata_refresh",
+        value=raw_refresh,
+        httponly=True,
+        samesite=cookie_samesite,
+        secure=COOKIE_SECURE,
+        max_age=60 * 60 * 24 * REFRESH_TOKEN_EXPIRE_DAYS,
+        path="/",
+    )
+    return {"access_token": access_token, "refresh_token": raw_refresh, "user": _user_dto(user)}
 
 
 @router.post("/logout")
-def logout(request: Request, response: Response, db: Session = Depends(get_db)):
-    raw_refresh = request.cookies.get("ata_refresh")
+def logout(
+    request: Request,
+    response: Response,
+    payload: RefreshBody | None = Body(default=None),
+    db: Session = Depends(get_db),
+):
+    raw_refresh = request.cookies.get("ata_refresh") or (payload.refresh_token if payload else None)
     user = None
     if raw_refresh:
         sess = db.execute(
@@ -308,20 +346,83 @@ def disable_2fa(
     return {"ok": True, "totp_enabled": False}
 
 
-@router.get("/invite/{token}")
-def inspect_invite(token: str, db: Session = Depends(get_db)):
-    inv = db.execute(select(Invitation).where(Invitation.token_hash == sha256_hex(token))).scalar_one_or_none()
-    if not inv or inv.accepted_at is not None:
-        raise HTTPException(status_code=404, detail="Davetiye geçersiz veya daha önce kullanılmış.")
+def _find_valid_invitation(db: Session, raw_code_or_token: str) -> Invitation:
+    raw = (raw_code_or_token or "").strip()
+    norm = normalize_invite_code(raw)
+    hashes = list({sha256_hex(raw), sha256_hex(norm)})
+    inv = db.execute(select(Invitation).where(Invitation.token_hash.in_(hashes))).scalar_one_or_none()
+    if not inv:
+        raise HTTPException(status_code=404, detail="Davet kodu geçersiz.")
+    max_uses = getattr(inv, "max_uses", 1) or 1
+    used_count = getattr(inv, "used_count", 0) or 0
+    if used_count >= max_uses or (max_uses == 1 and inv.accepted_at is not None):
+        raise HTTPException(status_code=404, detail="Bu davet kodunun kullanım hakkı dolmuş.")
     expires = inv.expires_at if inv.expires_at.tzinfo else inv.expires_at.replace(tzinfo=timezone.utc)
     if expires < datetime.now(timezone.utc):
-        raise HTTPException(status_code=410, detail="Davetiye bağlantısının süresi dolmuş.")
+        raise HTTPException(status_code=410, detail="Davet kodunun süresi dolmuş.")
+    if inv.role not in VALID_ROLES:
+        raise HTTPException(status_code=400, detail="Geçersiz rol tanımı.")
+    return inv
 
+
+def _complete_invitation_signup(
+    db: Session,
+    inv: Invitation,
+    username_raw: str,
+    full_name_raw: str,
+    email_raw: str,
+    password_raw: str,
+    request: Request,
+    response: Response,
+) -> dict:
+    username = username_raw.strip().lower()
+    if not username or len(username) < 3:
+        raise HTTPException(status_code=400, detail="Kullanıcı adı en az 3 karakter olmalıdır.")
+
+    final_email = (inv.email or "").strip().lower() or (email_raw or "").strip().lower() or f"{username}@atahukuk.local"
+    existing = db.execute(
+        select(User).where(or_(User.username == username, User.email == final_email))
+    ).scalar_one_or_none()
+    if existing:
+        raise HTTPException(status_code=409, detail="Bu kullanıcı adı veya e-posta adresi zaten kayıtlı.")
+
+    user = User(
+        username=username,
+        full_name=full_name_raw.strip(),
+        email=final_email,
+        password_hash=hash_password(password_raw),
+        role=inv.role,
+        is_active=True,
+    )
+    inv.used_count = (getattr(inv, "used_count", 0) or 0) + 1
+    if inv.used_count >= (getattr(inv, "max_uses", 1) or 1):
+        inv.accepted_at = datetime.now(timezone.utc)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    log_audit(
+        db,
+        action="INVITE_ACCEPTED",
+        user=user,
+        target_type="invitation",
+        target_id=inv.id,
+        request=request,
+        details={"role": user.role, "invite_code": getattr(inv, "invite_code", "")},
+    )
+    return _issue_session_and_cookies(db, user, request, response)
+
+
+@router.get("/invite/{token}")
+def inspect_invite(token: str, db: Session = Depends(get_db)):
+    inv = _find_valid_invitation(db, token)
     return {
         "email": inv.email,
         "full_name": inv.full_name,
         "role": inv.role,
         "role_label": ROLE_LABELS.get(inv.role, inv.role),
+        "invite_code": getattr(inv, "invite_code", ""),
+        "remaining_uses": max(0, (getattr(inv, "max_uses", 1) or 1) - (getattr(inv, "used_count", 0) or 0)),
         "expires_at": inv.expires_at.isoformat(),
     }
 
@@ -334,42 +435,34 @@ def accept_invite(
     response: Response,
     db: Session = Depends(get_db),
 ):
-    inv = db.execute(select(Invitation).where(Invitation.token_hash == sha256_hex(token))).scalar_one_or_none()
-    if not inv or inv.accepted_at is not None:
-        raise HTTPException(status_code=404, detail="Davetiye geçersiz veya daha önce kullanılmış.")
-    expires = inv.expires_at if inv.expires_at.tzinfo else inv.expires_at.replace(tzinfo=timezone.utc)
-    if expires < datetime.now(timezone.utc):
-        raise HTTPException(status_code=410, detail="Davetiye bağlantısının süresi dolmuş.")
-    if inv.role not in VALID_ROLES:
-        raise HTTPException(status_code=400, detail="Geçersiz rol tanımı.")
-
-    username = payload.username.strip().lower()
-    existing = db.execute(
-        select(User).where(or_(User.username == username, User.email == inv.email.lower()))
-    ).scalar_one_or_none()
-    if existing:
-        raise HTTPException(status_code=409, detail="Bu kullanıcı adı veya e-posta adresi zaten kayıtlı.")
-
-    user = User(
-        username=username,
-        full_name=payload.full_name.strip(),
-        email=inv.email.lower(),
-        password_hash=hash_password(payload.password),
-        role=inv.role,
-        is_active=True,
-    )
-    inv.accepted_at = datetime.now(timezone.utc)
-    db.add(user)
-    db.commit()
-    db.refresh(user)
-
-    log_audit(
-        db,
-        action="INVITE_ACCEPTED",
-        user=user,
-        target_type="invitation",
-        target_id=inv.id,
+    inv = _find_valid_invitation(db, token)
+    return _complete_invitation_signup(
+        db=db,
+        inv=inv,
+        username_raw=payload.username,
+        full_name_raw=payload.full_name,
+        email_raw=payload.email,
+        password_raw=payload.password,
         request=request,
-        details={"role": user.role},
+        response=response,
     )
-    return _issue_session_and_cookies(db, user, request, response)
+
+
+@router.post("/register-with-code")
+def register_with_code(
+    payload: RegisterWithCodeRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    inv = _find_valid_invitation(db, payload.invite_code)
+    return _complete_invitation_signup(
+        db=db,
+        inv=inv,
+        username_raw=payload.username,
+        full_name_raw=payload.full_name,
+        email_raw=payload.email,
+        password_raw=payload.password,
+        request=request,
+        response=response,
+    )

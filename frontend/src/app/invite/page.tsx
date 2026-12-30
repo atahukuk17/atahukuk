@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Scale, UserPlus } from "lucide-react";
-import { apiFetch, setAccessToken } from "@/lib/api";
+import { apiFetch, setAuthTokens } from "@/lib/api";
 import { useAuth } from "@/components/AuthProvider";
 
 function InviteAcceptInner() {
@@ -16,6 +16,7 @@ function InviteAcceptInner() {
   const [loadError, setLoadError] = useState("");
   const [username, setUsername] = useState("");
   const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -29,6 +30,7 @@ function InviteAcceptInner() {
       .then((data) => {
         setInviteInfo(data);
         setFullName(data.full_name || "");
+        setEmail(data.email || "");
       })
       .catch((err) => setLoadError(err.message || "Davetiye geçersiz veya süresi dolmuş."));
   }, [token]);
@@ -42,11 +44,11 @@ function InviteAcceptInner() {
         `/api/auth/invite/${token}/accept`,
         {
           method: "POST",
-          body: JSON.stringify({ username, full_name: fullName, password }),
+          body: JSON.stringify({ username, full_name: fullName, email, password }),
         },
         false
       );
-      if (res?.access_token) setAccessToken(res.access_token);
+      if (res?.access_token) setAuthTokens(res.access_token, res.refresh_token);
       await refreshUser();
       router.replace("/");
     } catch (err: any) {
@@ -77,10 +79,12 @@ function InviteAcceptInner() {
           ) : (
             <form onSubmit={handleAccept} className="space-y-4">
               <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1">
-                <div>
-                  <span className="text-slate-500">E-Posta:</span>{" "}
-                  <span className="font-semibold text-slate-800">{inviteInfo.email}</span>
-                </div>
+                {inviteInfo.email && (
+                  <div>
+                    <span className="text-slate-500">E-Posta:</span>{" "}
+                    <span className="font-semibold text-slate-800">{inviteInfo.email}</span>
+                  </div>
+                )}
                 <div>
                   <span className="text-slate-500">Atanan Rol:</span>{" "}
                   <span className="font-semibold text-[#0b1628]">{inviteInfo.role_label}</span>

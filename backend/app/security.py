@@ -150,6 +150,20 @@ def generate_invite_token() -> tuple[str, str]:
     return raw_token, sha256_hex(raw_token)
 
 
+_INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def normalize_invite_code(code: str) -> str:
+    return "".join(ch for ch in (code or "").strip().upper() if ch.isalnum() or ch == "-")
+
+
+def generate_invite_code() -> tuple[str, str]:
+    part1 = "".join(secrets.choice(_INVITE_ALPHABET) for _ in range(4))
+    part2 = "".join(secrets.choice(_INVITE_ALPHABET) for _ in range(4))
+    code = f"ATA-{part1}-{part2}"
+    return code, sha256_hex(code)
+
+
 # --- 2FA (TOTP) ---
 def generate_totp_secret() -> str:
     return pyotp.random_base32()

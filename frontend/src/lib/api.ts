@@ -52,6 +52,7 @@ export interface DocumentDetail extends DocumentSummary {
 }
 
 const TOKEN_KEY = "ata_access_token";
+const REFRESH_TOKEN_KEY = "ata_refresh_token";
 
 export function getAccessToken(): string | null {
   if (typeof window === "undefined") return null;
@@ -73,6 +74,38 @@ export function setAccessToken(token: string | null) {
   } catch {
     // yoksay
   }
+}
+
+export function getRefreshToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(REFRESH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setRefreshToken(token: string | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (token) {
+      window.localStorage.setItem(REFRESH_TOKEN_KEY, token);
+    } else {
+      window.localStorage.removeItem(REFRESH_TOKEN_KEY);
+    }
+  } catch {
+    // yoksay
+  }
+}
+
+export function setAuthTokens(accessToken?: string | null, refreshToken?: string | null) {
+  if (accessToken !== undefined) setAccessToken(accessToken);
+  if (refreshToken !== undefined) setRefreshToken(refreshToken);
+}
+
+export function clearAuthTokens() {
+  setAccessToken(null);
+  setRefreshToken(null);
 }
 
 export class ApiError extends Error {
@@ -114,16 +147,20 @@ export async function apiFetch<T = any>(
     credentials: "include",
   });
 
-  if (res.status === 401 && retryOn401 && !path.startsWith("/api/auth/")) {
+  if (res.status === 401 && retryOn401 && (!path.startsWith("/api/auth/") || path === "/api/auth/me")) {
     const refreshUrl = publicApiBase ? `${publicApiBase}/api/auth/refresh` : "/api/auth/refresh";
+    const savedRefresh = getRefreshToken();
     const refreshed = await fetch(refreshUrl, {
       method: "POST",
       credentials: "include",
+      headers: savedRefresh ? { "Content-Type": "application/json" } : undefined,
+      body: savedRefresh ? JSON.stringify({ refresh_token: savedRefresh }) : undefined,
     });
     if (refreshed.ok) {
       try {
         const refData = await refreshed.json();
         if (refData?.access_token) setAccessToken(refData.access_token);
+        if (refData?.refresh_token) setRefreshToken(refData.refresh_token);
       } catch {
         // yoksay
       }

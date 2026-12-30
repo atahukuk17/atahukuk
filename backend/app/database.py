@@ -52,15 +52,25 @@ def init_db():
 
     Base.metadata.create_all(bind=engine)
 
-    # Mevcut veritabanlarında encrypted_blob sütunu yoksa güvenle ekle
+    # Mevcut veritabanlarında yeni sütunlar yoksa güvenle ekle
     try:
         with engine.begin() as conn:
             if _IS_SQLITE:
-                cols = [r[1] for r in conn.execute(text("PRAGMA table_info(documents)")).fetchall()]
-                if "encrypted_blob" not in cols:
+                doc_cols = [r[1] for r in conn.execute(text("PRAGMA table_info(documents)")).fetchall()]
+                if "encrypted_blob" not in doc_cols:
                     conn.execute(text("ALTER TABLE documents ADD COLUMN encrypted_blob BLOB"))
+                inv_cols = [r[1] for r in conn.execute(text("PRAGMA table_info(invitations)")).fetchall()]
+                if "invite_code" not in inv_cols:
+                    conn.execute(text("ALTER TABLE invitations ADD COLUMN invite_code VARCHAR(32) NOT NULL DEFAULT ''"))
+                if "max_uses" not in inv_cols:
+                    conn.execute(text("ALTER TABLE invitations ADD COLUMN max_uses INTEGER NOT NULL DEFAULT 1"))
+                if "used_count" not in inv_cols:
+                    conn.execute(text("ALTER TABLE invitations ADD COLUMN used_count INTEGER NOT NULL DEFAULT 0"))
             else:
                 conn.execute(text("ALTER TABLE documents ADD COLUMN IF NOT EXISTS encrypted_blob BYTEA"))
+                conn.execute(text("ALTER TABLE invitations ADD COLUMN IF NOT EXISTS invite_code VARCHAR(32) NOT NULL DEFAULT ''"))
+                conn.execute(text("ALTER TABLE invitations ADD COLUMN IF NOT EXISTS max_uses INTEGER NOT NULL DEFAULT 1"))
+                conn.execute(text("ALTER TABLE invitations ADD COLUMN IF NOT EXISTS used_count INTEGER NOT NULL DEFAULT 0"))
     except Exception:
         pass
 

@@ -70,6 +70,10 @@ class ExportRequest(BaseModel):
     content: str
 
 
+class BulkDeleteRequest(BaseModel):
+    doc_ids: list[str] = Field(min_length=1, max_length=200)
+
+
 def _safe_filename(name: str, ext: str) -> str:
     clean = re.sub(r'[\\/:*?"<>|]+', "_", (name or "belge").strip())
     clean = re.sub(r"\s+", "_", clean)[:90] or "belge"
@@ -456,6 +460,58 @@ def export_adhoc_docx(
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         headers={"Content-Disposition": _content_disposition(filename)},
     )
+
+
+@router.post("/bulk-delete")
+def bulk_delete_documents(
+    payload: BulkDeleteRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role == "intern":
+        raise HTTPException(status_code=403, detail="Stajyer rolünün kalıcı silme yetkisi yoktur.")
+
+    unique_ids = list(dict.fromkeys([d.strip() for d in payload.doc_ids if d and d.strip()]))
+    deleted_ids: list[str] = []
+    skipped: list[dict[str, str]] = []
+    vault_paths: list[str] = []
+
+    for doc_id in unique_ids:
+        doc = db.get(Document, doc_id)
+        if not doc:
+            skipped.append({"id": doc_id, "reason": "Belge bulunamadı."})
+            continue
+        if current_user.role == "lawyer" and doc.created_by != current_user.id:
+            skipped.append({"id": doc_id, "reason": f"'{doc.title}' başka bir kullanıcıya ait."})
+            continue
+
+        vault_paths.append(doc.encrypted_path)
+        remove_document_fts(db, doc.id)
+        db.delete(doc)
+        deleted_ids.append(doc_id)
+
+    db.commit()
+
+    for vp in vault_paths:
+        vf = VAULT_DIR / vp
+        if vf.exists():
+            try:
+                vf.unlink()
+            except Exception:
+                pass
+
+    if deleted_ids:
+        log_audit(
+            db,
+            action="DOC_BULK_DELETE",
+            user=current_user,
+            target_type="document",
+            request=request,
+            details={"deleted_count": len(deleted_ids), "skipped_count": len(skipped)},
+        )
+
+    return {"deleted_ids": deleted_ids, "deleted_count": len(deleted_ids), "skipped": skipped}
 
 
 @router.get("/{doc_id}")

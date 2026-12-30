@@ -75,6 +75,8 @@ export function DocumentLibraryView({
 
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState("");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(searchParams.get("doc") || null);
   const [detail, setDetail] = useState<DocumentDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -116,6 +118,7 @@ export function DocumentLibraryView({
       setItems(data.items);
       setTotal(data.total);
       setFacets(data.facets);
+      setSelectedIds((prev) => prev.filter((id) => data.items.some((it) => it.id === id)));
     } catch (err: any) {
       setListError(err?.message || "Belgeler yüklenirken sunucu yanıt vermedi.");
     } finally {
@@ -201,6 +204,61 @@ export function DocumentLibraryView({
       fetchList();
     } catch (err: any) {
       alert(err.message || "Silme işlemi başarısız.");
+    }
+  }
+
+  const canBulkDelete = Boolean(user && user.role !== "intern");
+  const allVisibleSelected = items.length > 0 && items.every((it) => selectedIds.includes(it.id));
+
+  function toggleSelectItem(id: string, e: React.MouseEvent) {
+    e.stopPropagation();
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  function toggleSelectAll() {
+    if (allVisibleSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(items.map((it) => it.id));
+    }
+  }
+
+  async function handleBulkDelete() {
+    if (selectedIds.length === 0) return;
+    if (
+      !window.confirm(
+        `Seçili ${selectedIds.length} belgeyi şifreli kasadan kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.`
+      )
+    ) {
+      return;
+    }
+    setBulkDeleting(true);
+    try {
+      const res = await apiFetch<{ deleted_ids: string[]; deleted_count: number; skipped: { id: string; reason: string }[] }>(
+        "/api/documents/bulk-delete",
+        {
+          method: "POST",
+          body: JSON.stringify({ doc_ids: selectedIds }),
+        }
+      );
+      if (selectedId && res.deleted_ids.includes(selectedId)) {
+        setDetail(null);
+        setSelectedId(null);
+      }
+      setSelectedIds([]);
+      if (res.skipped?.length) {
+        alert(
+          `${res.deleted_count} belge silindi. ${res.skipped.length} belge yetki nedeniyle atlandı: ${res.skipped
+            .map((s) => s.reason)
+            .slice(0, 3)
+            .join(" | ")}`
+        );
+      }
+      await fetchList();
+    } catch (err: any) {
+      alert(err.message || "Toplu silme işlemi başarısız.");
+    } finally {
+      setBulkDeleting(false);
     }
   }
 
@@ -365,6 +423,45 @@ export function DocumentLibraryView({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Liste Kolonu */}
         <div className="lg:col-span-5 space-y-2.5">
+          {!loading && items.length > 0 && canBulkDelete && (
+            <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  onChange={toggleSelectAll}
+                  className="w-4 h-4 rounded border-slate-300 accent-[#0b1628] cursor-pointer"
+                />
+                <span>
+                  {allVisibleSelected
+                    ? `Tümünün Seçimini Kaldır (${items.length})`
+                    : `Tümünü Seç (${items.length})`}
+                </span>
+              </label>
+
+              {selectedIds.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds([])}
+                    className="text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+                  >
+                    Temizle
+                  </button>
+                  <button
+                    type="button"
+                    disabled={bulkDeleting}
+                    onClick={handleBulkDelete}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    {bulkDeleting ? "Siliniyor..." : `Seçilenleri Sil (${selectedIds.length})`}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           {loading ? (
             <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
               Belgeler taranıyor...
@@ -391,22 +488,45 @@ export function DocumentLibraryView({
           ) : (
             items.map((item) => {
               const active = selectedId === item.id;
+              const isChecked = selectedIds.includes(item.id);
               return (
-                <button
+                <div
                   key={item.id}
                   onClick={() => loadDetail(item.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      loadDetail(item.id);
+                    }
+                  }}
                   className={`w-full text-left p-4 rounded-xl border transition-all cursor-pointer ${
                     active
                       ? "bg-[#0b1628] text-white border-[#0b1628] shadow-md"
+                      : isChecked
+                      ? "bg-amber-50/70 border-[#c59b49] text-slate-800 shadow-2xs"
                       : "bg-white hover:border-slate-300 border-slate-200/90 text-slate-800 shadow-2xs"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="font-semibold text-sm leading-snug line-clamp-2 flex items-center gap-1.5">
-                      {item.is_confidential && (
-                        <Lock className={`w-3.5 h-3.5 shrink-0 ${active ? "text-amber-300" : "text-amber-600"}`} />
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      {canBulkDelete && (
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => {}}
+                          onClick={(e) => toggleSelectItem(item.id, e)}
+                          aria-label={`${item.title} belgesini seç`}
+                          className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-300 accent-[#c59b49] cursor-pointer"
+                        />
                       )}
-                      <span>{item.title}</span>
+                      <div className="font-semibold text-sm leading-snug line-clamp-2 flex items-center gap-1.5">
+                        {item.is_confidential && (
+                          <Lock className={`w-3.5 h-3.5 shrink-0 ${active ? "text-amber-300" : "text-amber-600"}`} />
+                        )}
+                        <span>{item.title}</span>
+                      </div>
                     </div>
                     <span
                       className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
@@ -455,7 +575,7 @@ export function DocumentLibraryView({
                       {formatDateTR(item.created_at).split(" ")[0]}
                     </span>
                   </div>
-                </button>
+                </div>
               );
             })
           )}

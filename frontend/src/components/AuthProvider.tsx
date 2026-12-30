@@ -2,7 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { apiFetch, setAccessToken, User } from "@/lib/api";
+import { apiFetch, clearAuthTokens, getRefreshToken, User } from "@/lib/api";
 
 interface AuthContextValue {
   user: User | null;
@@ -69,11 +69,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
-      await apiFetch("/api/auth/logout", { method: "POST" }, false);
+      const rt = getRefreshToken();
+      await apiFetch(
+        "/api/auth/logout",
+        {
+          method: "POST",
+          body: rt ? JSON.stringify({ refresh_token: rt }) : undefined,
+        },
+        false
+      );
     } catch {
       // yoksay
     }
-    setAccessToken(null);
+    clearAuthTokens();
     setUser(null);
     router.replace("/login");
   }, [router]);

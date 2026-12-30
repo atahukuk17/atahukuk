@@ -2,15 +2,18 @@
 
 import React, { useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, ClipboardPaste, FileWarning, FolderOpen, Lock, ScanText, UploadCloud, X } from "lucide-react";
+import { CheckCircle2, ClipboardPaste, FileWarning, FolderOpen, FolderPlus, Lock, ScanText, UploadCloud, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { apiFetch, DocumentSummary, formatBytes } from "@/lib/api";
+import { extractFilesFromDataTransfer, filterSupportedFiles, mergeUniqueFiles } from "@/lib/folderUpload";
 
 export default function UploadPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
   const [inputMode, setInputMode] = useState<"file" | "paste">("file");
 
   const [files, setFiles] = useState<File[]>([]);
+  const [scanNotice, setScanNotice] = useState("");
   const [pastedText, setPastedText] = useState("");
   const [libraryType, setLibraryType] = useState<"petition" | "source">("petition");
   const [title, setTitle] = useState("");
@@ -31,7 +34,29 @@ export default function UploadPage() {
 
   function addFiles(incoming: FileList | null) {
     if (!incoming) return;
-    setFiles((prev) => [...prev, ...Array.from(incoming)]);
+    const { accepted, skippedCount, folderCount } = filterSupportedFiles(incoming);
+    if (accepted.length > 0) {
+      setFiles((prev) => mergeUniqueFiles(prev, accepted));
+    }
+    if (folderCount > 0 || skippedCount > 0) {
+      setScanNotice(
+        `${folderCount > 0 ? `${folderCount} klasörden ` : ""}${accepted.length} desteklenen belge kuyruğa eklendi` +
+          (skippedCount > 0 ? ` (${skippedCount} desteklenmeyen/sistem dosyası atlandı).` : ".")
+      );
+    }
+  }
+
+  async function handleDrop(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setDragOver(false);
+    const { accepted, skippedCount, folderCount } = await extractFilesFromDataTransfer(e.dataTransfer);
+    if (accepted.length > 0) {
+      setFiles((prev) => mergeUniqueFiles(prev, accepted));
+    }
+    setScanNotice(
+      `${folderCount > 0 ? `${folderCount} klasörden ` : ""}${accepted.length} desteklenen belge kuyruğa eklendi` +
+        (skippedCount > 0 ? ` (${skippedCount} desteklenmeyen dosya atlandı).` : ".")
+    );
   }
 
   async function handleUpload(e: React.FormEvent) {
@@ -209,45 +234,85 @@ export default function UploadPage() {
                 }}
                 className="hidden"
               />
+              <input
+                ref={folderInputRef}
+                type="file"
+                multiple
+                {...({ webkitdirectory: "", directory: "" } as any)}
+                onChange={(e) => {
+                  addFiles(e.target.files);
+                  e.target.value = "";
+                }}
+                className="hidden"
+              />
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
                   setDragOver(true);
                 }}
                 onDragLeave={() => setDragOver(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragOver(false);
-                  addFiles(e.dataTransfer.files);
-                }}
+                onDrop={handleDrop}
                 className={`border-2 border-dashed rounded-2xl p-8 text-center transition-colors ${
                   dragOver ? "border-[#c59b49] bg-amber-50/40" : "border-slate-300 bg-slate-50/70"
                 }`}
               >
                 <UploadCloud className="w-10 h-10 text-slate-400 mx-auto mb-2" />
                 <div className="text-sm font-semibold text-slate-800">
-                  Dosyaları sürükleyip bırakın veya bilgisayarınızdan seçin
+                  Dosya veya birden fazla klasörü sürükleyip bırakın ya da aşağıdan seçin
                 </div>
                 <p className="text-xs text-slate-500 mt-1">
-                  Aynı anda birden fazla `.udf`, `.tif`, `.pdf`, `.docx`, `.txt`, `.rtf` dosyası seçebilirsiniz
+                  Seçtiğiniz veya sürüklediğiniz klasörlerin içindeki tüm `.udf`, `.tif`, `.pdf`, `.docx`, `.txt`, `.rtf` belgeleri alt klasörleriyle birlikte taranır
                 </p>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-2 mt-4 px-5 py-2.5 rounded-xl bg-[#0b1628] text-white text-xs font-semibold cursor-pointer hover:bg-[#13233d]"
-                >
-                  <FolderOpen className="w-4 h-4 text-[#c59b49]" />
-                  Bilgisayardan Dosya Seç
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2.5 mt-4">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0b1628] text-white text-xs font-semibold cursor-pointer hover:bg-[#13233d]"
+                  >
+                    <FolderOpen className="w-4 h-4 text-[#c59b49]" />
+                    Bilgisayardan Dosya Seç
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => folderInputRef.current?.click()}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-[#0b1628] text-xs font-semibold cursor-pointer"
+                  >
+                    <FolderPlus className="w-4 h-4 text-[#9a7224]" />
+                    Klasör Ekle (Çoklu Klasör Destekli)
+                  </button>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-2.5">
+                  İpucu: Birden fazla klasör için <strong>Klasör Ekle</strong> butonuna art arda basabilir veya tüm klasörleri birden bu alana sürükleyebilirsiniz.
+                </p>
               </div>
+
+              {scanNotice && (
+                <div className="px-3.5 py-2 rounded-xl bg-slate-100 border border-slate-200 text-xs text-slate-700 font-medium">
+                  {scanNotice}
+                </div>
+              )}
 
               {files.length > 0 && (
                 <div className="space-y-2">
-                  <div className="text-xs font-semibold text-slate-600">{files.length} dosya yüklenmeye hazır:</div>
-                  <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+                    <span>{files.length} belge yüklenmeye hazır:</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFiles([]);
+                        setScanNotice("");
+                      }}
+                      className="text-red-600 hover:underline cursor-pointer"
+                    >
+                      Kuyruğu Temizle
+                    </button>
+                  </div>
+                  <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
                     {files.map((f, idx) => (
-                      <div key={`${f.name}-${idx}`} className="flex items-center justify-between px-3.5 py-2 text-xs">
-                        <span className="font-medium text-slate-800 truncate">{f.name}</span>
+                      <div key={`${(f as any).webkitRelativePath || f.name}-${idx}`} className="flex items-center justify-between px-3.5 py-2 text-xs gap-2">
+                        <span className="font-medium text-slate-800 truncate" title={(f as any).webkitRelativePath || f.name}>
+                          {(f as any).webkitRelativePath || f.name}
+                        </span>
                         <div className="flex items-center gap-3 shrink-0">
                           <span className="text-slate-400">{formatBytes(f.size)}</span>
                           <button

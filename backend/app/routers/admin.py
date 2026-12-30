@@ -10,17 +10,18 @@ from app.audit import log_audit
 from app.config import TESSERACT_CMD, VAULT_DIR
 from app.deps import get_db, require_roles
 from app.models import AuditLog, Document, Invitation, User, UserSession
-from app.security import ROLE_LABELS, VALID_ROLES, generate_invite_token
+from app.security import ROLE_LABELS, VALID_ROLES, generate_invite_code
 from app.services.doc_parser import SUPPORTED_EXTENSIONS
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
 class CreateInviteRequest(BaseModel):
-    email: str = Field(min_length=5, max_length=180)
+    email: str = Field(default="", max_length=180)
     full_name: str = Field(default="", max_length=128)
     role: str = Field(default="lawyer")
-    expires_hours: int = Field(default=48, ge=1, le=168)
+    max_uses: int = Field(default=1, ge=1, le=50)
+    expires_hours: int = Field(default=168, ge=1, le=720)
 
 
 class UpdateUserRequest(BaseModel):
@@ -147,16 +148,20 @@ def create_invitation(
     if payload.role not in VALID_ROLES:
         raise HTTPException(status_code=400, detail="Geçersiz rol. Yalnızca Yönetici, Avukat veya Stajyer seçilebilir.")
 
-    email_norm = payload.email.strip().lower()
-    existing_user = db.execute(select(User).where(User.email == email_norm)).scalar_one_or_none()
-    if existing_user:
-        raise HTTPException(status_code=409, detail="Bu e-posta adresi zaten sistemde kayıtlı.")
+    email_norm = (payload.email or "").strip().lower()
+    if email_norm:
+        existing_user = db.execute(select(User).where(User.email == email_norm)).scalar_one_or_none()
+        if existing_user:
+            raise HTTPException(status_code=409, detail="Bu e-posta adresi zaten sistemde kayıtlı.")
 
-    raw_token, token_hash = generate_invite_token()
+    invite_code, token_hash = generate_invite_code()
     inv = Invitation(
         email=email_norm,
         full_name=payload.full_name.strip(),
         role=payload.role,
+        invite_code=invite_code,
+        max_uses=payload.max_uses,
+        used_count=0,
         token_hash=token_hash,
         invited_by=admin.id,
         expires_at=datetime.now(timezone.utc) + timedelta(hours=payload.expires_hours),
@@ -172,7 +177,7 @@ def create_invitation(
         target_type="invitation",
         target_id=inv.id,
         request=request,
-        details={"email": inv.email, "role": inv.role},
+        details={"email": inv.email, "role": inv.role, "invite_code": invite_code, "max_uses": inv.max_uses},
     )
     return {
         "invitation": {
@@ -181,9 +186,12 @@ def create_invitation(
             "full_name": inv.full_name,
             "role": inv.role,
             "role_label": ROLE_LABELS.get(inv.role, inv.role),
+            "invite_code": invite_code,
+            "max_uses": inv.max_uses,
+            "used_count": inv.used_count,
             "expires_at": inv.expires_at.isoformat(),
-            "invite_path": f"/invite?token={raw_token}",
-            "token": raw_token,
+            "invite_path": f"/invite?token={invite_code}",
+            "token": invite_code,
         }
     }
 
@@ -202,6 +210,9 @@ def list_invitations(
                 "full_name": i.full_name,
                 "role": i.role,
                 "role_label": ROLE_LABELS.get(i.role, i.role),
+                "invite_code": getattr(i, "invite_code", ""),
+                "max_uses": getattr(i, "max_uses", 1) or 1,
+                "used_count": getattr(i, "used_count", 0) or 0,
                 "expires_at": i.expires_at.isoformat() if i.expires_at else None,
                 "accepted_at": i.accepted_at.isoformat() if i.accepted_at else None,
                 "created_at": i.created_at.isoformat() if i.created_at else None,

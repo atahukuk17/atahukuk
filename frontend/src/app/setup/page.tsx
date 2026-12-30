@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Lock, Scale, ShieldCheck } from "lucide-react";
-import { apiFetch, setAccessToken } from "@/lib/api";
+import { apiFetch, setAuthTokens } from "@/lib/api";
 import { useAuth } from "@/components/AuthProvider";
 
 export default function SetupPage() {
@@ -43,7 +43,7 @@ export default function SetupPage() {
         },
         false
       );
-      if (res?.access_token) setAccessToken(res.access_token);
+      if (res?.access_token) setAuthTokens(res.access_token, res.refresh_token);
       await refreshUser();
       router.replace("/");
     } catch (err: any) {

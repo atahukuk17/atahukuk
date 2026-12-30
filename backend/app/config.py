@@ -78,8 +78,8 @@ DATABASE_URL: str = os.environ.get(
 MASTER_KEY_BYTES: bytes = base64.urlsafe_b64decode(os.environ["ATAHUKUK_MASTER_KEY"])
 JWT_SECRET: str = os.environ["ATAHUKUK_JWT_SECRET"]
 JWT_ALGORITHM: str = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
-REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 12
+REFRESH_TOKEN_EXPIRE_DAYS: int = 30
 
 _raw_origins = os.environ.get("ALLOWED_ORIGINS") or os.environ.get(
     "ATAHUKUK_CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"

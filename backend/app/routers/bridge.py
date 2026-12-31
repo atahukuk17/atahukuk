@@ -12,27 +12,35 @@ router = APIRouter(prefix="/api/bridge", tags=["bridge"])
 TASK_PRESET_INSTRUCTIONS: dict[str, str] = {
     "draft": (
         "GÖREV: Aşağıdaki olay özeti, ofisimizin geçmiş benzer dilekçeleri ve seçili kanun/doktrin kaynakları "
-        "doğrultusunda doğrudan UYAP'a aktarılabilecek eksiksiz, resmi Türk hukuk dilinde bir dilekçe taslağı yaz."
+        "doğrultusunda doğrudan UYAP'a aktarılabilecek eksiksiz, resmi, açık, net ve müvekkilin lehine kurgulanmış "
+        "bir dilekçe taslağı yaz."
+    ),
+    "appeal": (
+        "GÖREV: Paylaşılan ilk derece / BAM kararındaki usul ve esas hatalarını, tanık/rapor çelişkilerini, "
+        "hatalı kusur ve tazminat/nafaka/ceza değerlendirmelerini tek tek tespit ederek müvekkil lehine güçlü "
+        "bir İSTİNAF / TEMYİZ dilekçesi hazırla."
     ),
     "strengthen": (
         "GÖREV: Editördeki mevcut dilekçe metnini yüklediğimiz mevzuat maddeleri, doktrin görüşleri ve geçmiş ofis "
-        "argümanlarıyla güçlendir; eksik hukuki gerekçeleri tamamla ve atıfları madde/sayfa numarasıyla belirt."
+        "argümanlarıyla müvekkil lehine güçlendir; eksik hukuki gerekçeleri tamamla ve atıfları madde/sayfa numarasıyla belirt."
     ),
     "counter": (
         "GÖREV: Aşağıda paylaşılan karşı taraf iddialarını madde madde çürüt; ofis arşivimizdeki benzer savunmaları "
-        "ve seçili mevzuat/doktrin kaynaklarını kullanarak güçlü bir cevap/savunma bölümü hazırla."
+        "ve seçili mevzuat/doktrin kaynaklarını kullanarak müvekkil lehine keskin, net ve ikna edici bir cevap/savunma bölümü hazırla."
     ),
     "review": (
-        "GÖREV: Mevcut dilekçe metnini usul kuralları (HMK/CMK/İYUK), görev-yetki, zamanaşımı, dil/üslup ve "
-        "Sonuç-İstem bütünlüğü açısından denetle; düzeltilmiş nihai metni ver."
+        "GÖREV: Mevcut dilekçe metnini usul kuralları (HMK/CMK/İYUK), görev-yetki, zamanaşımı, hukuk dili/üslup ve "
+        "Sonuç-İstem bütünlüğü açısından denetle; müvekkil lehine düzeltilmiş nihai metni ver."
     ),
 }
 
 
 class BridgeCompileRequest(BaseModel):
-    instruction: str = Field(min_length=2, max_length=15000)
+    instruction: str = Field(min_length=2, max_length=250000)
     task_preset: str = Field(default="draft")
     draft_content: str = ""
+    client_role: str = Field(default="", max_length=120)
+    law_branch: str = Field(default="", max_length=80)
     include_petitions: bool = True
     source_categories: list[str] = Field(default_factory=lambda: ["mevzuat", "doktrin", "makale", "ictihat"])
     pinned_doc_ids: list[str] = Field(default_factory=list)
@@ -49,7 +57,7 @@ def compile_bridge_prompt(
     Ofis Dilekçe Arşivi ve Kaynak Kütüphanesini (TCK, CMK, Doktrin, Makale, Emsal) tarar
     ve Gemini Pro / Antigravity'ye tek tıkla yapıştırılacak hazır hukuk paketini üretir.
     """
-    rag_query = f"{payload.instruction}\n{payload.draft_content[:500]}"
+    rag_query = f"{payload.instruction[:2500]}\n{payload.draft_content[:500]}"
     context_items = retrieve_dual_rag_context(
         db=db,
         user=current_user,
@@ -61,20 +69,30 @@ def compile_bridge_prompt(
     )
 
     system_block = build_rag_system_prompt(context_items, payload.draft_content)
-    preset_line = TASK_PRESET_INSTRUCTIONS.get(payload.task_preset, "")
+    preset_line = TASK_PRESET_INSTRUCTIONS.get(payload.task_preset, TASK_PRESET_INSTRUCTIONS["draft"])
+    role_line = payload.client_role.strip() or "Müvekkil"
+    branch_line = payload.law_branch.strip() or "İlgili Hukuk Dalı"
 
     sections = [
-        "=== ATAHUKUK — HUKUKİ ÇALIŞMA PAKETİ ===",
-        system_block,
+        "=== ATAHUKUK — HAZIR PRO KÖPRÜ HUKUKİ ÇALIŞMA PAKETİ (EKSTRA EKLEME GEREKTİRMEZ) ===",
+        "ROLÜN: Türkiye Cumhuriyeti yargı uygulamasına, Yargıtay/BAM/Danıştay içtihatlarına ve usul hukukuna "
+        "tam hakim kıdemli bir Türk avukatısın.",
+        f"TARAF KONUMU VE HUKUK DALI: Müvekkil Sıfatı: {role_line} | Hukuk Dalı: {branch_line}",
+        "\n=== ZORUNLU HUKUKİ ÜSLUP, STRATEJİ VE DOĞRULUK KURALLARI ===",
+        f"1. MÜVEKKİL LEHİNE STRATEJİ: Tüm analiz, hukuki nitelendirme ve argümanları yalnızca ve kesinlikle '{role_line}' "
+        "lehine kurgula. Karşı tarafın ve (varsa) mahkeme kararının çelişkilerini, ispat yükü hatalarını ve usul/esas "
+        "eksikliklerini somut olgularla çürüt.",
+        "2. AÇIK, NET VE RESMİ HUKUK DİLİ: Gereksiz tekrardan kaçınan, duru, anlaşılır, saygılı ama kararlı bir Türk yargı "
+        "dili kullan. Soyut kalıp cümleler yerine doğrudan olaydaki tarih, tanık, rapor, belge ve kanun maddelerine bağla.",
+        "3. SIFIR UYDURMA ATIF: Aşağıdaki kaynaklarda veya paylaşılan metinde açıkça yer almayan hiçbir Yargıtay/BAM/Danıştay "
+        "Esas veya Karar numarasını ASLA uydurma; yalnızca doğrulanmış karar numaralarına atıf yap.",
+        "4. DOĞRUDAN KULLANIMA HAZIR ÇIKTI: Ekstra soru sormadan ve kullanıcıdan ek düzenleme istemeden doğrudan "
+        "UYAP Doküman Editörü'ne yapıştırılabilecek eksiksiz metin üret (Başlık → Taraflar → Konu → Açıklamalar ve "
+        "Hukuki Değerlendirme → Emsal/Mevzuat Dayanakları → Hukuki Nedenler & Deliller → Net Sonuç ve İstem).",
+        "\n" + system_block,
+        f"\n=== SEÇİLİ GÖREV ===\n{preset_line}",
+        f"\n=== OLAY / KARAR / TALİMAT METNİ ===\n{payload.instruction}",
     ]
-    if preset_line:
-        sections.append(f"\n=== SEÇİLİ GÖREV ŞABLONU ===\n{preset_line}")
-    sections.append(f"\n=== TALİMAT / OLAY ÖZETİ ===\n{payload.instruction}")
-    sections.append(
-        "\n=== ÇIKTI FORMATI ===\n"
-        "Yanıtı doğrudan UYAP Dilekçe Editörüne yapıştırılabilecek temiz, profesyonel düz metin dilekçe "
-        "biçiminde üret. Verilen kaynaklar dışında asla uydurma Yargıtay Esas/Karar numarası yazma."
-    )
 
     compiled_prompt = "\n".join(sections)
 

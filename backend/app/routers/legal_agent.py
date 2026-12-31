@@ -16,11 +16,14 @@ router = APIRouter(prefix="/api/legal-agent", tags=["legal-agent"])
 
 
 class LegalAgentRequest(BaseModel):
-    query: str = Field(default="", max_length=2000)
-    case_facts: str = Field(min_length=10, max_length=25000)
+    query: str = Field(default="", max_length=10000)
+    case_facts: str = Field(min_length=10, max_length=250000)
     law_branch: str = Field(default="Genel", max_length=80)
-    client_role: str = Field(default="Sanık / Davacı", max_length=80)
-    goal: str = Field(default="bozma_analizi", pattern="^(bozma_analizi|dilekce_taslagi|karsi_analiz)$")
+    client_role: str = Field(default="Davacı / Müvekkil", max_length=120)
+    goal: str = Field(
+        default="bozma_analizi",
+        pattern="^(bozma_analizi|istinaf_dilekcesi|temyiz_dilekcesi|dilekce_taslagi|karsi_analiz)$",
+    )
     use_web_search: bool = True
     include_petitions: bool = True
     source_categories: list[str] = Field(default_factory=lambda: ["mevzuat", "doktrin", "makale", "ictihat"])
@@ -49,7 +52,7 @@ def agent_status(_user: User = Depends(get_current_user)):
         "web_search_mode": (
             "Tavily (Canlı Anonim)"
             if TAVILY_API_KEY
-            else ("Serper (Canlı Anonim)" if SERPER_API_KEY else "Anonim Resmi Portal Sorgu Üretici")
+            else ("Serper (Canlı Anonim)" if SERPER_API_KEY else "DuckDuckGo Canlı Anonim Hukuk Araması + Portal")
         ),
         "llm_mode": (
             "Gemini API + Pro Köprü"

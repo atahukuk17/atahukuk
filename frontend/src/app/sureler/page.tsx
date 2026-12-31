@@ -182,7 +182,7 @@ export default function SurelerPage() {
 
   return (
     <AppShell>
-      <div className="p-6 max-w-7xl mx-auto space-y-5">
+      <div className="p-3 sm:p-6 max-w-7xl mx-auto space-y-4 sm:space-y-5">
         <div>
           <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <CalendarClock className="w-5 h-5 text-[#c59b49]" />

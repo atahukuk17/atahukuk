@@ -217,7 +217,7 @@ export default function IctihatPage() {
 
   return (
     <AppShell>
-      <div className="p-6 max-w-7xl mx-auto space-y-5">
+      <div className="p-3 sm:p-6 max-w-7xl mx-auto space-y-4 sm:space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
@@ -228,7 +228,7 @@ export default function IctihatPage() {
               Sıfır halüsinasyon: Yalnızca gerçek Esas/Karar numaralı Yargıtay, UYAP Emsal (BAM), Danıştay ve AYM kararlarıyla çalışın
             </p>
           </div>
-          <div className="inline-flex bg-slate-200/70 p-1 rounded-xl gap-0.5">
+          <div className="flex flex-wrap bg-slate-200/70 p-1 rounded-xl gap-1 w-full sm:w-auto">
             <button
               onClick={() => setTab("research")}
               className={`px-4 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${

@@ -69,17 +69,17 @@ export default function DashboardPage() {
 
   return (
     <AppShell>
-      <div className="p-6 max-w-7xl mx-auto space-y-6">
+      <div className="p-3 sm:p-6 max-w-7xl mx-auto space-y-4 sm:space-y-6">
         {/* Üst Arama Hero Kartı */}
-        <div className="rounded-2xl bg-gradient-to-br from-[#0b1628] via-[#122442] to-[#0b1628] text-white p-7 shadow-lg border border-slate-800">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">AtaHukuk Kurumsal Hafıza & Belge Kasası</h1>
-              <p className="text-sm text-slate-300 mt-1">
+        <div className="rounded-2xl bg-gradient-to-br from-[#0b1628] via-[#122442] to-[#0b1628] text-white p-4 sm:p-7 shadow-lg border border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3 sm:mb-4">
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-2xl font-bold tracking-tight">AtaHukuk Kurumsal Hafıza & Belge Kasası</h1>
+              <p className="text-xs sm:text-sm text-slate-300 mt-1">
                 AES-256 şifreli dilekçe arşivi, `.udf` okuma/çıkarma, `.tif` Türkçe OCR ve mevzuat/doktrin kütüphanesi
               </p>
             </div>
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-[#c59b49]/20 text-[#e8c67c] border border-[#c59b49]/40">
+            <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold px-3 py-1 rounded-full bg-[#c59b49]/20 text-[#e8c67c] border border-[#c59b49]/40">
               <Lock className="w-3.5 h-3.5" /> Şifreli Kasa Aktif
             </span>
           </div>
@@ -104,8 +104,8 @@ export default function DashboardPage() {
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-xs">
-              <div className="inline-flex items-center gap-1 bg-slate-900/60 p-1 rounded-lg border border-slate-700">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs">
+              <div className="flex flex-wrap items-center gap-1 bg-slate-900/60 p-1 rounded-lg border border-slate-700 w-full sm:w-auto">
                 {[
                   { id: "both", label: "Başlık + İçerik" },
                   { id: "title", label: "Yalnızca Başlık" },
@@ -149,7 +149,7 @@ export default function DashboardPage() {
         </div>
 
         {/* İstatistik Kartları */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
             <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
               <span>DİLEKÇE ARŞİVİ</span>

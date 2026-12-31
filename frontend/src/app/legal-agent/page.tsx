@@ -182,7 +182,7 @@ export default function LegalAgentPage() {
 
   return (
     <AppShell>
-      <div className="p-6 max-w-7xl mx-auto space-y-5">
+      <div className="p-3 sm:p-6 max-w-7xl mx-auto space-y-4 sm:space-y-5">
         {/* Üst Başlık ve Sistem Durumu */}
         <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-3">
           <div>

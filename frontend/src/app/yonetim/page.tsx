@@ -175,18 +175,18 @@ export default function YonetimPage() {
 
   return (
     <AppShell>
-      <div className="p-6 max-w-6xl mx-auto space-y-5">
+      <div className="p-3 sm:p-6 max-w-6xl mx-auto space-y-4 sm:space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-              <Shield className="w-5 h-5 text-[#c59b49]" />
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2">
+              <Shield className="w-5 h-5 text-[#c59b49] shrink-0" />
               Yönetim & Güvenlik Merkezi
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
               Kapalı devre ekip erişimi (Yönetici, Avukat, Stajyer), davetiye yönetimi ve değiştirilemez denetim izi
             </p>
           </div>
-          <div className="inline-flex bg-slate-200/70 p-1 rounded-xl gap-0.5">
+          <div className="flex flex-wrap bg-slate-200/70 p-1 rounded-xl gap-1 w-full sm:w-auto">
             {[
               { id: "team", label: "Ekip & Davetiyeler", icon: Users },
               { id: "audit", label: "Denetim İzi (Audit Log)", icon: Activity },

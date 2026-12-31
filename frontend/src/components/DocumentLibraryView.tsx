@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
+  ArrowLeft,
   BookOpen,
   Download,
   Edit3,
@@ -266,22 +267,22 @@ export function DocumentLibraryView({
   const canEdit = detail && user && (user.role !== "intern" || detail.created_by === user.id);
 
   return (
-    <div className="p-6 max-w-[1600px] mx-auto space-y-5">
+    <div className="p-3 sm:p-6 max-w-[1600px] mx-auto space-y-4 sm:space-y-5">
       {/* Üst Başlık & Arama Çubuğu */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 space-y-4">
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-3.5 sm:p-5 space-y-3.5 sm:space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2">
               {libraryType === "petition" ? (
-                <FileText className="w-5 h-5 text-[#c59b49]" />
+                <FileText className="w-5 h-5 text-[#c59b49] shrink-0" />
               ) : (
-                <BookOpen className="w-5 h-5 text-[#c59b49]" />
+                <BookOpen className="w-5 h-5 text-[#c59b49] shrink-0" />
               )}
-              {heading}
+              <span className="truncate">{heading}</span>
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
           </div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold px-3 py-1.5 rounded-full bg-slate-100 text-slate-700">
               {total} belge listeleniyor
             </span>
@@ -335,16 +336,16 @@ export function DocumentLibraryView({
             )}
           </div>
 
-          <div className="inline-flex rounded-xl bg-slate-100 p-1 shrink-0 border border-slate-200">
+          <div className="grid grid-cols-3 sm:inline-flex rounded-xl bg-slate-100 p-1 shrink-0 border border-slate-200">
             {[
               { id: "both", label: "Başlık + İçerik" },
-              { id: "title", label: "Sadece Başlık" },
-              { id: "content", label: "Sadece İçerik" },
+              { id: "title", label: "Başlık" },
+              { id: "content", label: "İçerik" },
             ].map((m) => (
               <button
                 key={m.id}
                 onClick={() => setMode(m.id as any)}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                className={`px-2 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all cursor-pointer truncate ${
                   mode === m.id
                     ? "bg-[#0b1628] text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
@@ -419,10 +420,10 @@ export function DocumentLibraryView({
         </div>
       </div>
 
-      {/* Ana İki Kolon: Sonuç Listesi + Detay & Önizleme */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      {/* Ana İki Kolon: Sonuç Listesi + Detay & Önizleme (Mobilde belge seçilince tam ekran detay) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
         {/* Liste Kolonu */}
-        <div className="lg:col-span-5 space-y-2.5">
+        <div className={`lg:col-span-5 space-y-2.5 ${selectedId ? "hidden lg:block" : "block"}`}>
           {!loading && items.length > 0 && canBulkDelete && (
             <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
               <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
@@ -582,7 +583,27 @@ export function DocumentLibraryView({
         </div>
 
         {/* Sağ Detay, Düzenleme ve .UDF Çıkarma Paneli */}
-        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 shadow-xs min-h-[520px]">
+        <div
+          className={`lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 shadow-xs min-h-[420px] sm:min-h-[520px] ${
+            selectedId ? "block" : "hidden lg:block"
+          }`}
+        >
+          {selectedId && (
+            <div className="lg:hidden px-4 py-3 border-b border-slate-200 bg-slate-50 rounded-t-2xl flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedId(null);
+                  setDetail(null);
+                  setEditing(false);
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0b1628] cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4 text-[#c59b49]" />
+                Belge Listesine Dön
+              </button>
+            </div>
+          )}
           {detailLoading ? (
             <div className="p-12 text-center text-sm text-slate-500">Şifreli kasadan belge yükleniyor...</div>
           ) : !detail ? (

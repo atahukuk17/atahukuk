@@ -73,7 +73,7 @@ export default function YeniDilekcePage() {
 
   return (
     <AppShell>
-      <div className="p-6 max-w-5xl mx-auto space-y-5">
+      <div className="p-3 sm:p-6 max-w-5xl mx-auto space-y-4 sm:space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">

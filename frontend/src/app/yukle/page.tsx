@@ -433,10 +433,10 @@ export default function UploadPage() {
 
   return (
     <AppShell>
-      <div className="p-6 max-w-4xl mx-auto space-y-6">
+      <div className="p-3 sm:p-6 max-w-4xl mx-auto space-y-4 sm:space-y-6">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <UploadCloud className="w-5 h-5 text-[#c59b49]" />
+          <h1 className="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2">
+            <UploadCloud className="w-5 h-5 text-[#c59b49] shrink-0" />
             Belge Yükleme, Çoklu Klasör & Türkçe OCR Merkezi
           </h1>
           <p className="text-xs text-slate-500 mt-1">
@@ -490,9 +490,9 @@ export default function UploadPage() {
           </div>
         )}
 
-        <form onSubmit={handleUpload} className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5 shadow-xs">
+        <form onSubmit={handleUpload} className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-4 sm:space-y-5 shadow-xs">
           {/* Hedef Kütüphane */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
               disabled={uploading}
@@ -526,7 +526,7 @@ export default function UploadPage() {
           </div>
 
           {/* Yükleme Yöntemi Sekmeleri */}
-          <div className="flex gap-2 p-1 rounded-xl bg-slate-100 border border-slate-200">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 border border-slate-200">
             <button
               type="button"
               onClick={() => setInputMode("file")}
@@ -580,7 +580,7 @@ export default function UploadPage() {
                 }}
                 onDragLeave={() => setDragOver(false)}
                 onDrop={handleDrop}
-                className={`border-2 border-dashed rounded-2xl p-8 text-center transition-colors ${
+                className={`border-2 border-dashed rounded-2xl p-5 sm:p-8 text-center transition-colors ${
                   dragOver ? "border-[#c59b49] bg-amber-50/40" : "border-slate-300 bg-slate-50/70"
                 }`}
               >

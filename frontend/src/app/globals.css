@@ -7,11 +7,28 @@
   --gold-accent: #c59b49;
 }
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   background-color: var(--bg-surface);
   color: #0f172a;
-  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
+  min-height: 100dvh;
+}
+
+/* iOS Safari'de input/select/textarea odaklanınca istenmeyen otomatik yakınlaştırmayı (zoom) önle */
+@media (max-width: 768px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }
 
 /* Zarif kaydırma çubuğu */
